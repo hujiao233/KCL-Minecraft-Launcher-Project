@@ -2042,6 +2042,15 @@ def friendly_ygg_error(server: str, msg: str) -> str:
         return ("这个皮肤站账号还没有创建 Minecraft 角色：请先登录 %s，"
                 "在「用户中心 → 角色管理」里创建一个角色，再回启动器重新登录。"
                 "（皮肤站原话：%s）" % (site, msg))
+    # 皮肤站把令牌作废了（refresh 也救不回来，只能重登）。
+    # 常见原因：同一账号在别的启动器/网页登录过，新会话把旧令牌顶掉；或令牌闲置过期。
+    if ("invalid access token" in low or "please re-login" in low
+            or "令牌无效" in msg or "请重新登录" in msg):
+        return ("这个账号的登录令牌已被皮肤站作废：常见原因是最近在别的启动器或网页上"
+                "登录过同一个账号（新登录会顶掉旧令牌），或者令牌闲置太久过期了。"
+                "请在启动器「账户」页删除该账号后重新登录一次；不确定的话也可以登录 %s "
+                "在用户中心里强制下线所有会话再回来登录。"
+                "（皮肤站原话：%s）" % (site, msg))
     return msg
 
 
