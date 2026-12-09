@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ctypes
+import mimetypes
 import os
 import re
 import shutil
@@ -17,7 +18,7 @@ import traceback
 from typing import Any, Dict, List
 
 import requests
-from flask import Flask, jsonify, make_response, request, send_from_directory
+from flask import Flask, jsonify, make_response, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 import game
@@ -1268,7 +1269,8 @@ CHANGELOG: List[Dict[str, Any]] = [
             "版本页：已安装 / 下载版本 / 下载任务的切换改成 PCL 式分段选择器；已安装版本改成一行一个，信息在左、按钮在右，选中的版本蓝色描边",
             "资源中心：模组 / 资源包 / 光影 / 整合包的分类也改成同款分段选择器；资源结果一行一个，安装按钮固定在右侧，找起来不用再来回扫",
             "设置页：从双列卡片改成单列从上往下读，设置项名字看得更清楚",
-            "功能本身没有任何变化，只是界面更好看了",
+            "版本列表支持自定义图标：在版本文件夹里放一张 icon.png（jpg / gif / webp 也行），该版本就会显示这张图，和 PCL 一样；没放的话继续显示草方块",
+            "其余功能不变，只是界面更好看了",
         ],
     },
     {
@@ -1724,6 +1726,29 @@ def api_open_folder():
     except Exception as e:  # noqa: BLE001
         return err(str(e))
     return ok(path)
+
+
+# ---------------- 版本图标（PCL 风格：版本目录里的 icon.png 等） ----------------
+
+@app.get("/api/version/icon/<path:vid>")
+def api_version_icon(vid: str):
+    """取版本目录里的自定义图标；没有就 404，前端回退到草方块。
+
+    参照 PCL：版本文件夹里放 icon.png（也认 jpg / jpeg / gif / webp）即作为该版本图标。
+    version id 只允许单层名字，杜绝 ../ 穿越到别的目录读文件。
+    """
+    if not vid or "/" in vid or "\\" in vid or ".." in vid or vid.startswith("."):
+        return "", 404
+    cfg = core.load()
+    vdir = core.version_dir(vid, cfg)
+    for name in ("icon.png", "icon.jpg", "icon.jpeg", "icon.gif", "icon.webp"):
+        path = os.path.join(vdir, name)
+        if os.path.isfile(path):
+            mime = mimetypes.guess_type(path)[0] or "image/png"
+            resp = make_response(send_file(path, mimetype=mime))
+            resp.headers["Cache-Control"] = "no-cache"
+            return resp
+    return "", 404
 
 
 # ---------------- 静态资源 ----------------

@@ -463,6 +463,8 @@ input[type=range]::-webkit-slider-thumb {
 .ver-card.selected { border-color: var(--ice-2); background: #eef8fd; box-shadow: 0 0 0 2px rgba(86,182,232,.2), var(--shadow); }
 .ver-card-main { min-width: 0; }
 .ver-card-top { display: flex; align-items: center; gap: 8px; }
+.ver-icon { width: 22px; height: 22px; flex: 0 0 auto; border-radius: 5px;
+  object-fit: cover; image-rendering: pixelated; }
 .ver-name { font-size: 15px; font-weight: 700; color: var(--deep); }
 .tag { font-size: 10.5px; padding: 2px 8px; border-radius: 20px; background: rgba(143,216,255,.25); color: var(--ice-3); flex: 0 0 auto; }
 .tag.release { background: rgba(42,163,107,.14); color: var(--ok); }
@@ -3242,6 +3244,8 @@ body.booting .app { opacity: 0; }
       <div class="ver-card ${v.id === state.selectedVersion ? "selected" : ""}" data-vid="${esc(v.id)}">
         <div class="ver-card-main">
           <div class="ver-card-top">
+            <img class="ver-icon" alt="" src="/api/version/icon/${encodeURIComponent(v.id)}"
+                 onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/assets/blocks/Grass.png'}">
             <span class="ver-name">${esc(v.id)}</span>
             <span class="tag ${esc(v.type)}">${v.type === "release" ? "正式版" : v.type === "snapshot" ? "快照" : esc(v.type)}</span>
           </div>
