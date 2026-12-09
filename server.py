@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import ctypes
+import html
 import mimetypes
 import os
 import re
@@ -1270,6 +1271,7 @@ CHANGELOG: List[Dict[str, Any]] = [
             "资源中心：模组 / 资源包 / 光影 / 整合包的分类也改成同款分段选择器；资源结果一行一个，安装按钮固定在右侧，找起来不用再来回扫",
             "设置页：从双列卡片改成单列从上往下读，设置项名字看得更清楚",
             "版本列表支持自定义图标：在版本文件夹里放一张 icon.png（jpg / gif / webp 也行），该版本就会显示这张图，和 PCL 一样；没放的话继续显示草方块",
+            "主页改版：原来的内容缩到左边 2/5，右边新增「Minecraft 更新公告板」——自动从中文 Minecraft Wiki 拉取最新的正式版更新和 wiki 最近更改，每 10 分钟刷新，也能手动刷新；点条目直达 wiki 原文",
             "其余功能不变，只是界面更好看了",
         ],
     },
@@ -1726,6 +1728,119 @@ def api_open_folder():
     except Exception as e:  # noqa: BLE001
         return err(str(e))
     return ok(path)
+
+
+# ---------------- 主页公告板：中文 Minecraft Wiki 更新信息 ----------------
+
+WIKI_BASE = "https://zh.minecraft.wiki"
+_WIKI_TITLE = "Java版版本记录"
+_wiki_cache: Dict[str, Any] = {"fetchedAt": 0.0, "data": None, "error": None}
+_wiki_lock = threading.Lock()
+
+
+def _wiki_url(title: str) -> str:
+    """wiki 页面链接：空格转下划线，保留中文。"""
+    from urllib.parse import quote
+    return WIKI_BASE + "/w/" + quote(str(title or "").replace(" ", "_"))
+
+
+def parse_version_history(raw: str, limit: int = 5) -> List[Dict[str, str]]:
+    """从 Java版版本记录 的 wikitext 里提取最近的正式版更新。
+
+    每个版本行都含 [[Java版版本概览/…]]，按表格行拆开后取：
+    更新代号、版本号、发布日期，以及指向该版本词条的链接。
+    """
+    out: List[Dict[str, str]] = []
+    for block in re.split(r"\n\|-", raw or ""):
+        if "Java版版本概览/" not in block:
+            continue
+        cells = [c.strip() for c in re.split(r"\n\|", block) if c.strip()]
+        if not cells:
+            continue
+        name = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", r"\1", cells[0])
+        name = re.sub(r"<br\s*/?>.*", "", name)
+        name = html.unescape(re.sub(r'rowspan\s*=\s*"?\d+"?\s*\|?', "", name)).strip()
+        version = ""
+        for cell in cells:
+            m = re.search(r"\[\[Java版([\d.]+)(?:\|[^\]]*)?\]\]", cell)
+            if m:
+                version = m.group(1)
+                break
+        dates = re.findall(r"\d{4}年\d{1,2}月\d{1,2}日", " ".join(cells))
+        if version and dates:
+            out.append({
+                "name": name or version,
+                "version": version,
+                "date": dates[-1],
+                "url": _wiki_url("Java版" + version),
+            })
+        if len(out) >= limit:
+            break
+    return out
+
+
+def parse_recent_changes(items: List[Dict[str, Any]], limit: int = 8) -> List[Dict[str, str]]:
+    """把 wiki 的最近更改整理成公告条目：版本页优先，其余主命名空间条目兜底。"""
+    def clean(s: Any) -> str:
+        return html.unescape(re.sub(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", r"\1", str(s or ""))).strip()
+
+    ranked = []
+    for it in items or []:
+        title = str(it.get("title") or "")
+        if not title or ":" in title:
+            continue
+        is_ver = bool(re.match(r"^(Java版|基岩版)\d", title))
+        comment = clean(it.get("comment"))
+        ranked.append((0 if is_ver else 1, {
+            "title": title,
+            "comment": comment[:120],
+            "user": clean(it.get("user")),
+            "time": str(it.get("timestamp") or "").replace("T", " ").replace("Z", ""),
+            "url": _wiki_url(title),
+        }))
+    ranked.sort(key=lambda x: x[0])
+    return [x[1] for x in ranked[:limit]]
+
+
+def fetch_wiki_news(force: bool = False) -> Dict[str, Any]:
+    """拉取 wiki 更新信息。任何异常都吞掉：拿不到就显示降级提示，不影响启动器。"""
+    with _wiki_lock:
+        now = time.time()
+        ttl = 600  # 10 分钟缓存，前端再定时刷新
+        if not force and _wiki_cache.get("data") and now - _wiki_cache["fetchedAt"] < ttl:
+            return dict(_wiki_cache)
+
+        cfg = core.load()
+        result: Dict[str, Any] = {
+            "fetchedAt": now, "updates": [], "recent": [], "source": WIKI_BASE, "error": None,
+        }
+        if cfg.get("offlineMode"):
+            result["error"] = "已关闭与外界连接"
+            _wiki_cache.update(result)
+            return dict(result)
+
+        try:
+            # 注意：浏览器 UA 会被 wiki 的 Anubis 反爬拦成 "Please wait"；curl UA 可正常访问。
+            s = requests.Session()
+            s.headers.update({"User-Agent": "curl/8.0", "Accept": "*/*"})
+            api_url = (WIKI_BASE + "/api.php?action=query&list=recentchanges"
+                       "&rcnamespace=0&rclimit=30&rcprop=title%7Ctimestamp%7Ccomment%7Cuser&format=json")
+            j = s.get(api_url, timeout=15).json()
+            changes = (j.get("query") or {}).get("recentchanges") or []
+            result["recent"] = parse_recent_changes(changes)
+            raw = s.get(WIKI_BASE + "/w/" + requests.utils.quote(_WIKI_TITLE) + "?action=raw", timeout=15).text
+            result["updates"] = parse_version_history(raw)
+        except Exception as e:  # noqa: BLE001
+            result["error"] = "暂时无法连接中文 Minecraft Wiki：" + str(e)[:120]
+
+        _wiki_cache.update(result)
+        return dict(result)
+
+
+@app.get("/api/wiki/news")
+def api_wiki_news():
+    force = request.args.get("force") == "1"
+    return ok(fetch_wiki_news(force))
 
 
 # ---------------- 版本图标（PCL 风格：版本目录里的 icon.png 等） ----------------

@@ -349,7 +349,50 @@ input[type=range]::-webkit-slider-thumb {
 .setting-follow { font-size: 11px; color: var(--ice-2); }
 
 /* ---------- 主页 ---------- */
-.home-grid { max-width: 940px; margin: 0 auto; }
+/* 主页：左 2/5 内容 + 右 3/5 公告板 */
+.home-layout { display: flex; align-items: flex-start; gap: 14px; max-width: 1440px; margin: 0 auto; }
+.home-left { flex: 0 0 40%; min-width: 0; }
+.home-left .home-grid { max-width: none; margin: 0; }
+.home-left .launch-bar { flex-wrap: wrap; justify-content: center; }
+.home-left .mem-quick { flex: 1 1 100%; justify-content: center; }
+.home-left .btn.launch { width: 100%; justify-content: center; }
+
+.home-board { flex: 1; min-width: 0; position: sticky; top: 0; }
+.board-panel { padding: 16px 18px; min-height: 480px; }
+.board-latest { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 16px; }
+.board-update {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: linear-gradient(100deg, #fff 0%, #f0f9ff 100%);
+  color: var(--text); text-decoration: none; transition: .16s;
+}
+.board-update:hover { border-color: var(--ice-2); box-shadow: var(--shadow); transform: translateY(-1px); }
+.board-update.first { background: linear-gradient(100deg, #eaf7ff 0%, #d8effc 100%); border-color: var(--ice-1); }
+.bu-badge { flex: 0 0 auto; min-width: 54px; text-align: center; padding: 5px 8px;
+  border-radius: 9px; background: var(--ice-2); color: #fff; font-size: 14px; font-weight: 800; }
+.board-update.first .bu-badge { background: linear-gradient(135deg, #62c2f0, #1f7fc0); }
+.bu-main { flex: 1; min-width: 0; }
+.bu-name { font-size: 14px; font-weight: 700; color: var(--deep); }
+.bu-date { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.board-subtitle { font-size: 12px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
+.board-list { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
+.board-item { display: block; padding: 9px 11px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--bg-soft); color: var(--text);
+  text-decoration: none; transition: .16s; }
+.board-item:hover { border-color: var(--ice-2); background: #fff; }
+.bi-title { font-size: 12.5px; font-weight: 700; color: var(--deep); }
+.bi-comment { font-size: 11px; color: var(--muted); margin-top: 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bi-meta { font-size: 10px; color: var(--muted); opacity: .8; margin-top: 3px; }
+.board-foot { display: flex; flex-direction: column; gap: 3px; margin-top: 12px;
+  padding-top: 10px; border-top: 1px dashed var(--line);
+  font-size: 10.5px; color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .home-layout { flex-direction: column; }
+  .home-left { flex: 1 1 auto; width: 100%; }
+  .home-board { flex: 1 1 auto; width: 100%; position: static; }
+}
 
 /* ---------- 窗口自适应 ---------- */
 @media (max-width: 1000px) {
@@ -1028,6 +1071,8 @@ body.booting .app { opacity: 0; }
     <div class="content">
       <!-- ================= 主页 ================= -->
       <section class="page active" id="page-home">
+       <div class="home-layout">
+        <div class="home-left">
         <div class="home-grid">
           <div class="panel hero">
             <div class="hero-left">
@@ -1122,6 +1167,29 @@ body.booting .app { opacity: 0; }
           </div>
           <div id="crashBox"></div>
         </div>
+        </div><!-- /home-left -->
+
+        <aside class="home-board">
+          <div class="panel board-panel">
+            <div class="panel-head">
+              <span>Minecraft 更新公告板</span>
+              <div class="head-actions">
+                <button class="btn ghost xs" id="btnWikiRefresh" title="重新从 wiki 拉取">刷新</button>
+                <a class="btn ghost xs" href="https://zh.minecraft.wiki" target="_blank" rel="noopener">打开 wiki ↗</a>
+              </div>
+            </div>
+            <div class="board-latest" id="wikiLatest"></div>
+            <div class="board-subtitle">wiki 最近更新</div>
+            <div class="board-list" id="wikiRecent">
+              <div class="hint">正在从中文 Minecraft Wiki 获取更新信息…</div>
+            </div>
+            <div class="board-foot">
+              <span id="wikiTime">—</span>
+              <span>数据来自 zh.minecraft.wiki · 每 10 分钟自动刷新</span>
+            </div>
+          </div>
+        </aside>
+       </div>
       </section>
 
       <!-- ================= 版本 ================= -->
@@ -3045,8 +3113,46 @@ body.booting .app { opacity: 0; }
     pollSelfCheck();
     // 后台静默检查更新（失败也不提示，绝不阻塞启动）
     try { checkUpdate(true); } catch (e) {}
+    // 公告板：首次加载 + 每 10 分钟静默刷新（失败不提示，不阻塞启动）
+    try { loadWikiNews(); } catch (e) {}
+    setInterval(() => { if (state.page === "home") loadWikiNews(); }, 600000);
     // 刚更新过的版本：首次打开时说明改了什么
     try { maybeShowUpdateNotice(); } catch (e) {}
+  }
+
+  async function loadWikiNews(force) {
+    const r = await api("/api/wiki/news" + (force ? "?force=1" : ""));
+    const latest = $("#wikiLatest"), recent = $("#wikiRecent"), time = $("#wikiTime");
+    if (!latest || !recent || !time) return;
+    if (!r.ok || !r.data) {
+      latest.innerHTML = "";
+      recent.innerHTML = '<div class="hint">' + esc((r && r.msg) || "暂时拿不到 wiki 更新信息") + "</div>";
+      time.textContent = "获取失败";
+      return;
+    }
+    const d = r.data;
+    latest.innerHTML = (d.updates || []).map((u, i) => `
+      <a class="board-update ${i === 0 ? "first" : ""}" href="${esc(u.url)}" target="_blank" rel="noopener">
+        <span class="bu-badge">${esc(u.version)}</span>
+        <span class="bu-main">
+          <span class="bu-name">${esc(u.name)}</span>
+          <span class="bu-date">正式版 · ${esc(u.date)}</span>
+        </span>
+      </a>`).join("") || '<div class="hint">暂时拿不到版本记录</div>';
+
+    recent.innerHTML = (d.recent || []).map((it) => `
+      <a class="board-item" href="${esc(it.url)}" target="_blank" rel="noopener">
+        <div class="bi-title">${esc(it.title)}</div>
+        ${it.comment ? '<div class="bi-comment">' + esc(it.comment) + "</div>" : ""}
+        <div class="bi-meta">${esc(it.time)}${it.user ? " · " + esc(it.user) : ""}</div>
+      </a>`).join("") || '<div class="hint">最近没有可显示的更改</div>';
+
+    if (d.error) {
+      recent.innerHTML = '<div class="hint">' + esc(d.error) + "</div>";
+      time.textContent = "离线";
+    } else {
+      time.textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    }
   }
 
   async function loadConfig() {
@@ -6476,6 +6582,11 @@ body.booting .app { opacity: 0; }
     // 主页
     $("#btnLaunch").addEventListener("click", doLaunch);
     $("#btnRecheck").addEventListener("click", runSelfCheck);
+    const wikiBtn = $("#btnWikiRefresh");
+    if (wikiBtn) wikiBtn.addEventListener("click", async () => {
+      wikiBtn.disabled = true;
+      try { await loadWikiNews(true); } finally { wikiBtn.disabled = false; }
+    });
     $("#btnGoVersions").addEventListener("click", () => { goto("versions"); switchTab("download"); });
     $("#btnGoAccounts").addEventListener("click", () => goto("accounts"));
     $("#selVersion").addEventListener("change", (e) => {
