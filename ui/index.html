@@ -361,32 +361,34 @@ input[type=range]::-webkit-slider-thumb {
 .home-left .field-row > .btn { white-space: nowrap; flex: 0 0 auto; }
 
 .home-board { flex: 1; min-width: 0; position: sticky; top: 0; }
-.board-panel { padding: 16px 18px; min-height: 480px; }
-.board-latest { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 16px; }
-.board-update {
-  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
-  border: 1px solid var(--line); border-radius: var(--radius-sm);
-  background: linear-gradient(100deg, #fff 0%, #f0f9ff 100%);
+.board-panel { padding: 14px 16px; min-height: 480px; }
+.board-heading { display: inline-flex; align-items: center; gap: 7px; }
+.board-heading svg { width: 16px; height: 16px; fill: var(--ice-3); }
+.board-tabs { display: flex; gap: 4px; margin: 10px 0 12px;
+  background: rgba(143,216,255,.14); padding: 4px; border-radius: 14px; }
+.board-tabs .tab-btn { flex: 1; padding: 7px 12px; font-size: 12.5px; }
+.board-empty { padding: 24px 8px; text-align: center; color: var(--muted); font-size: 12px; }
+/* PCL CE 式公告条目：左侧彩色图标 + 两行文字 + 右侧时间 */
+.notice {
+  display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  border: 1px solid transparent; border-radius: 10px; cursor: pointer;
   color: var(--text); text-decoration: none; transition: .16s;
 }
-.board-update:hover { border-color: var(--ice-2); box-shadow: var(--shadow); transform: translateY(-1px); }
-.board-update.first { background: linear-gradient(100deg, #eaf7ff 0%, #d8effc 100%); border-color: var(--ice-1); }
-.bu-badge { flex: 0 0 auto; min-width: 54px; text-align: center; padding: 5px 8px;
-  border-radius: 9px; background: var(--ice-2); color: #fff; font-size: 14px; font-weight: 800; }
-.board-update.first .bu-badge { background: linear-gradient(135deg, #62c2f0, #1f7fc0); }
-.bu-main { flex: 1; min-width: 0; }
-.bu-name { font-size: 14px; font-weight: 700; color: var(--deep); }
-.bu-date { font-size: 11px; color: var(--muted); margin-top: 3px; }
-.board-subtitle { font-size: 12px; font-weight: 700; color: var(--muted); margin: 4px 0 8px; }
-.board-list { display: flex; flex-direction: column; gap: 6px; max-height: 460px; overflow-y: auto; }
-.board-item { display: block; padding: 9px 11px; border: 1px solid var(--line);
-  border-radius: var(--radius-sm); background: var(--bg-soft); color: var(--text);
-  text-decoration: none; transition: .16s; }
-.board-item:hover { border-color: var(--ice-2); background: #fff; }
-.bi-title { font-size: 12.5px; font-weight: 700; color: var(--deep); }
-.bi-comment { font-size: 11px; color: var(--muted); margin-top: 3px;
+.notice:hover { background: rgba(143,216,255,.16); border-color: var(--line); }
+.notice-icon { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px;
+  display: grid; place-items: center; box-shadow: 0 2px 6px rgba(46,118,165,.18); }
+.notice-icon.ver { background: linear-gradient(135deg, #8fd8ff, #56b6e8); }
+.notice-icon.wiki { background: linear-gradient(135deg, #9ed9b0, #4fae74); }
+.notice-icon img { width: 100%; height: 100%; border-radius: 9px; object-fit: cover; image-rendering: pixelated; }
+.notice-icon svg { width: 18px; height: 18px; fill: #fff; }
+.notice-main { flex: 1; min-width: 0; }
+.notice-title { display: block; font-size: 13px; font-weight: 700; color: var(--deep);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bi-meta { font-size: 10px; color: var(--muted); opacity: .8; margin-top: 3px; }
+.notice-sub { display: block; font-size: 11px; color: var(--muted); margin-top: 3px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 8px;
+  background: rgba(143,216,255,.3); color: var(--ice-3); font-weight: 700; margin-right: 6px; }
+.notice-time { flex: 0 0 auto; font-size: 10.5px; color: var(--muted); align-self: flex-start; margin-top: 2px; }
 .board-foot { display: flex; flex-direction: column; gap: 3px; margin-top: 12px;
   padding-top: 10px; border-top: 1px dashed var(--line);
   font-size: 10.5px; color: var(--muted); }
@@ -1175,17 +1177,23 @@ body.booting .app { opacity: 0; }
         <aside class="home-board">
           <div class="panel board-panel">
             <div class="panel-head">
-              <span>Minecraft 更新公告板</span>
+              <span class="board-heading">
+                <svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2v1.2a7 7 0 0 1 4.2 4.2H20a2 2 0 0 1 0 4h-.5a7 7 0 0 1-2.3 3.1V19a2 2 0 0 1-2 2h-3a2 2 0 0 1-2-2v-2.7A7 7 0 0 1 8 9.2H7.5a2 2 0 0 1 0-4H8A7 7 0 0 1 12 2zm0 6a3 3 0 0 0-3 3v3a3 3 0 0 0 6 0v-3a3 3 0 0 0-3-3z"/></svg>
+                Minecraft 更新公告板
+              </span>
               <div class="head-actions">
                 <button class="btn ghost xs" id="btnWikiRefresh" title="重新从 wiki 拉取">刷新</button>
                 <a class="btn ghost xs" href="https://zh.minecraft.wiki" target="_blank" rel="noopener">打开 wiki ↗</a>
               </div>
             </div>
-            <div class="board-latest" id="wikiLatest"></div>
-            <div class="board-subtitle">wiki 最近更新</div>
-            <div class="board-list" id="wikiRecent">
-              <div class="hint">正在从中文 Minecraft Wiki 获取更新信息…</div>
+            <div class="board-tabs">
+              <button class="tab-btn active" data-board-tab="versions">版本更新</button>
+              <button class="tab-btn" data-board-tab="recent">wiki 动态</button>
             </div>
+            <div class="board-tab" id="board-versions">
+              <div class="board-empty">正在从中文 Minecraft Wiki 获取更新信息…</div>
+            </div>
+            <div class="board-tab" id="board-recent" hidden></div>
             <div class="board-foot">
               <span id="wikiTime">—</span>
               <span>数据来自 zh.minecraft.wiki · 每 10 分钟自动刷新</span>
@@ -3155,35 +3163,47 @@ body.booting .app { opacity: 0; }
     try { maybeShowUpdateNotice(); } catch (e) {}
   }
 
+  function switchBoardTab(name) {
+    $$(".board-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.boardTab === name));
+    ["versions", "recent"].forEach((t) => {
+      const el = $("#board-" + t);
+      if (el) el.hidden = t !== name;
+    });
+  }
+
   async function loadWikiNews(force) {
     const r = await api("/api/wiki/news" + (force ? "?force=1" : ""));
-    const latest = $("#wikiLatest"), recent = $("#wikiRecent"), time = $("#wikiTime");
-    if (!latest || !recent || !time) return;
+    const versions = $("#board-versions"), recent = $("#board-recent"), time = $("#wikiTime");
+    if (!versions || !recent || !time) return;
     if (!r.ok || !r.data) {
-      latest.innerHTML = "";
-      recent.innerHTML = '<div class="hint">' + esc((r && r.msg) || "暂时拿不到 wiki 更新信息") + "</div>";
+      versions.innerHTML = recent.innerHTML = '<div class="board-empty">' +
+        esc((r && r.msg) || "暂时拿不到 wiki 更新信息") + "</div>";
       time.textContent = "获取失败";
       return;
     }
     const d = r.data;
-    latest.innerHTML = (d.updates || []).map((u, i) => `
-      <a class="board-update ${i === 0 ? "first" : ""}" href="${esc(u.url)}" target="_blank" rel="noopener">
-        <span class="bu-badge">${esc(u.version)}</span>
-        <span class="bu-main">
-          <span class="bu-name">${esc(u.name)}</span>
-          <span class="bu-date">正式版 · ${esc(u.date)}</span>
+    versions.innerHTML = (d.updates || []).map((u) => `
+      <a class="notice" href="${esc(u.url)}" target="_blank" rel="noopener">
+        <span class="notice-icon ver"><img src="/assets/blocks/Grass.png" alt=""></span>
+        <span class="notice-main">
+          <span class="notice-title"><span class="notice-tag">${esc(u.version)}</span>${esc(u.name)}</span>
+          <span class="notice-sub">正式版 · ${esc(u.date)}</span>
         </span>
-      </a>`).join("") || '<div class="hint">暂时拿不到版本记录</div>';
+        <span class="notice-time">${esc(u.date.slice(5))}</span>
+      </a>`).join("") || '<div class="board-empty">暂时拿不到版本记录</div>';
 
     recent.innerHTML = (d.recent || []).map((it) => `
-      <a class="board-item" href="${esc(it.url)}" target="_blank" rel="noopener">
-        <div class="bi-title">${esc(it.title)}</div>
-        ${it.comment ? '<div class="bi-comment">' + esc(it.comment) + "</div>" : ""}
-        <div class="bi-meta">${esc(it.time)}${it.user ? " · " + esc(it.user) : ""}</div>
-      </a>`).join("") || '<div class="hint">最近没有可显示的更改</div>';
+      <a class="notice" href="${esc(it.url)}" target="_blank" rel="noopener">
+        <span class="notice-icon wiki"><svg viewBox="0 0 24 24"><path d="M4 4h12l4 4v12H4V4zm11 1.5V9h3.5L15 5.5zM7 12h10v1.5H7V12zm0 3h10v1.5H7V15z"/></svg></span>
+        <span class="notice-main">
+          <span class="notice-title">${esc(it.title)}</span>
+          <span class="notice-sub">${esc(it.comment || it.user || "wiki 编辑")}</span>
+        </span>
+        <span class="notice-time">${esc((it.time || "").slice(5, 16))}</span>
+      </a>`).join("") || '<div class="board-empty">最近没有可显示的更改</div>';
 
     if (d.error) {
-      recent.innerHTML = '<div class="hint">' + esc(d.error) + "</div>";
+      recent.innerHTML = '<div class="board-empty">' + esc(d.error) + "</div>";
       time.textContent = "离线";
     } else {
       time.textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
@@ -3731,7 +3751,7 @@ body.booting .app { opacity: 0; }
   }
 
   function switchTab(name) {
-    $$(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    $$("#page-versions .tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
     ["installed", "download", "tasks"].forEach((t) => {
       $("#tab-" + t).hidden = t !== name;
     });
@@ -6622,6 +6642,7 @@ body.booting .app { opacity: 0; }
       wikiBtn.disabled = true;
       try { await loadWikiNews(true); } finally { wikiBtn.disabled = false; }
     });
+    $$(".board-tabs .tab-btn").forEach((b) => b.addEventListener("click", () => switchBoardTab(b.dataset.boardTab)));
     $("#btnGoVersions").addEventListener("click", () => { goto("versions"); switchTab("download"); });
     $("#btnGoAccounts").addEventListener("click", () => goto("accounts"));
     $("#selVersion").addEventListener("change", (e) => {
@@ -6649,7 +6670,7 @@ body.booting .app { opacity: 0; }
     $("#memSlider2").addEventListener("input", () => syncMem($("#memSlider2"), $("#memSlider"), $("#memVal2")));
 
     // 版本页
-    $$(".tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    $$("#page-versions .tab-btn").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
     $$("#catChips .chip").forEach((c) => c.addEventListener("click", () => {
       $$("#catChips .chip").forEach((x) => x.classList.remove("active"));
       c.classList.add("active");

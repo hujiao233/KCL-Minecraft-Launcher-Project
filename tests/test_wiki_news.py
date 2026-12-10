@@ -59,6 +59,19 @@ def test_parse_recent_changes_version_first():
     assert all(":" not in x["title"] for x in out)  # 带名字空间的讨论页不展示
 
 
+def test_recent_comment_cleans_wikitext():
+    """编辑摘要里的模板/段落/链接标记不应出现在公告卡片上。"""
+    items = [
+        {"title": "Java版26.4.1", "comment": "创建页面，内容为 {{infobox version|title=26.4.1}} /* 新内容 */ [[Java版26.4|上一版本]]",
+         "user": "A", "timestamp": "2026-12-10T13:00:00Z"},
+    ]
+    out = server.parse_recent_changes(items)
+    assert "{{" not in out[0]["comment"]
+    assert "/*" not in out[0]["comment"]
+    assert "[[" not in out[0]["comment"]
+    assert "Java版26.4" in out[0]["comment"]  # 链接保留显示前的页面名
+
+
 def test_api_returns_cached_shape(monkeypatch):
     """接口结构稳定：有 updates / recent / source，离线时给 error。"""
     monkeypatch.setattr(core, "load", lambda: {"offlineMode": True})

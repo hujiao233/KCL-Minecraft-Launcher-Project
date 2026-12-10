@@ -1272,6 +1272,7 @@ CHANGELOG: List[Dict[str, Any]] = [
             "设置页：从双列卡片改成单列从上往下读，设置项名字看得更清楚",
             "版本列表支持自定义图标：在版本文件夹里放一张 icon.png（jpg / gif / webp 也行），该版本就会显示这张图，和 PCL 一样；没放的话继续显示草方块",
             "主页改版：原来的内容缩到左边 2/5，右边新增「Minecraft 更新公告板」——自动从中文 Minecraft Wiki 拉取最新的正式版更新和 wiki 最近更改，每 10 分钟刷新，也能手动刷新；点条目直达 wiki 原文",
+            "公告板按 PCL CE 风格重做：分段标签切换「版本更新 / wiki 动态」，紧凑卡片列表带草方块图标和编辑摘要，一眼看清更新内容",
             "其余功能不变，只是界面更好看了",
         ],
     },
@@ -1782,7 +1783,11 @@ def parse_version_history(raw: str, limit: int = 5) -> List[Dict[str, str]]:
 def parse_recent_changes(items: List[Dict[str, Any]], limit: int = 8) -> List[Dict[str, str]]:
     """把 wiki 的最近更改整理成公告条目：版本页优先，其余主命名空间条目兜底。"""
     def clean(s: Any) -> str:
-        return html.unescape(re.sub(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", r"\1", str(s or ""))).strip()
+        t = str(s or "")
+        t = re.sub(r"\{\{[^{}]*\}\}", "", t)          # 模板标记
+        t = re.sub(r"/\*.*?\*/", "", t)               # 段落标记
+        t = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]*)?\]\]", r"\1", t)  # 链接
+        return html.unescape(t).strip()
 
     ranked = []
     for it in items or []:
