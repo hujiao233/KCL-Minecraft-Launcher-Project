@@ -351,11 +351,14 @@ input[type=range]::-webkit-slider-thumb {
 /* ---------- 主页 ---------- */
 /* 主页：左 2/5 内容 + 右 3/5 公告板 */
 .home-layout { display: flex; align-items: flex-start; gap: 14px; max-width: 1440px; margin: 0 auto; }
-.home-left { flex: 0 0 40%; min-width: 0; }
+.home-left { flex: 0 0 40%; min-width: 0; position: relative; }
 .home-left .home-grid { max-width: none; margin: 0; }
 .home-left .launch-bar { flex-wrap: wrap; justify-content: center; }
 .home-left .mem-quick { flex: 1 1 100%; justify-content: center; }
 .home-left .btn.launch { width: 100%; justify-content: center; }
+.home-left .field-row { flex-wrap: wrap; }
+.home-left .field-row .select { flex: 1 1 90px; min-width: 0; }
+.home-left .field-row > .btn { white-space: nowrap; flex: 0 0 auto; }
 
 .home-board { flex: 1; min-width: 0; position: sticky; top: 0; }
 .board-panel { padding: 16px 18px; min-height: 480px; }
@@ -2494,8 +2497,11 @@ body.booting .app { opacity: 0; }
 
   function lzPageEl(pageId) { return $("#page-" + pageId); }
   function lzPanels(pageEl) {
-    return Array.prototype.slice.call(pageEl.querySelectorAll(".panel"));
+    // 主页右侧公告板固定展示，不参与自由布局，避免被旧坐标的面板盖住
+    return Array.prototype.slice.call(pageEl.querySelectorAll(".panel"))
+      .filter((p) => !p.closest(".home-board"));
   }
+  function lzHost(pageEl) { return pageEl.querySelector(".home-left") || pageEl; }
   function lzKeyOf(panel, i) {
     let k = panel.getAttribute("data-lz-key");
     if (!k) { k = "p" + i; panel.setAttribute("data-lz-key", k); }
@@ -2510,6 +2516,26 @@ body.booting .app { opacity: 0; }
     try {
       const c = state.cfg && state.cfg.uiLayout;
       if (c && typeof c === "object") _lz = Object.assign(_lz, c);
+    } catch (e) {}
+    // 主页改成左 2/5 后，旧存档的坐标是按整页宽度存的，会溢出盖住右侧公告板。
+    // 首次加载时把主页面板等比压缩到左栏内，只迁移一次。
+    try {
+      const home = _lz.home;
+      const host = $("#page-home .home-left");
+      if (home && host) {
+        const boxes = Object.keys(home).filter((k) => home[k] && typeof home[k] === "object" && typeof home[k].x === "number");
+        const oldMax = Math.max(0, ...boxes.map((k) => (home[k].x || 0) + (home[k].w || 0)));
+        const hostW = Math.round(host.getBoundingClientRect().width || Math.min(560, window.innerWidth * 0.4));
+        if (oldMax > hostW && oldMax > 0) {
+          const f = hostW / oldMax;
+          boxes.forEach((k) => {
+            const b = home[k];
+            b.x = Math.max(0, Math.round((b.x || 0) * f));
+            b.w = Math.max(180, Math.round((b.w || 240) * f));
+          });
+          lzSave(true);
+        }
+      }
     } catch (e) {}
   }
 
@@ -2539,7 +2565,7 @@ body.booting .app { opacity: 0; }
   function lzSolidify(pageId) {
     const pageEl = lzPageEl(pageId);
     if (!pageEl || pageEl.hidden) return;
-    const pr = pageEl.getBoundingClientRect();
+    const pr = lzHost(pageEl).getBoundingClientRect();
     if (!pr.width) return;
     // 界面整体可能被缩放（自适应），rect 是缩放后的视口坐标，要换算回布局坐标
     const s = uiScaleFactor() || 1;
@@ -2564,11 +2590,14 @@ body.booting .app { opacity: 0; }
     let mb = 0, mr = 0;
     Object.keys(store).forEach((k) => {
       const b = store[k];
+      if (!b || typeof b !== "object" || typeof b.x !== "number") return;
       mb = Math.max(mb, (b.y || 0) + (b.h || 0));
       mr = Math.max(mr, (b.x || 0) + (b.w || 0));
     });
-    pageEl.style.minHeight = (mb + 40) + "px";
-    pageEl.style.minWidth = (mr + 16) + "px";
+    const host = lzHost(pageEl);
+    host.style.minHeight = (mb + 40) + "px";
+    // 主页左栏宽度固定 40%，不能被面板撑宽去挤占右侧公告板
+    if (pageId !== "home") host.style.minWidth = (mr + 16) + "px";
   }
 
   function lzApplyPage(pageId) {
@@ -2599,7 +2628,7 @@ body.booting .app { opacity: 0; }
       p.style.left = p.style.top = p.style.width = "";
       p.style.height = p.style.zIndex = "";
     });
-    pageEl.style.minHeight = pageEl.style.minWidth = "";
+    lzHost(pageEl).style.minHeight = lzHost(pageEl).style.minWidth = "";
     delete _lz[pageId];
     lzSave(true);
   }
@@ -2639,14 +2668,17 @@ body.booting .app { opacity: 0; }
     const b = store[panel.getAttribute("data-lz-key")];
     if (!b) return;
     const s = uiScaleFactor() || 1;
+    const hostW = pageId === "home"
+      ? Math.round(lzHost(pageEl).getBoundingClientRect().width / s) : 0;
     const sx = ev.clientX, sy = ev.clientY, ox = b.x, oy = b.y;
     _lzZ += 1; b.z = _lzZ; panel.style.zIndex = String(_lzZ);
     panel.classList.add("lz-dragging");
     const move = (e) => {
       let nx = Math.round((ox + (e.clientX - sx) / s) / LZ_GRID) * LZ_GRID;
       let ny = Math.round((oy + (e.clientY - sy) / s) / LZ_GRID) * LZ_GRID;
-      // 只限制不跑出左上角，向右/向下可以随意摆（页面会自动加宽加长）
+      // 不跑出左上角；主页还要限制在左栏内，不能盖住右侧公告板
       nx = Math.max(0, nx);
+      if (hostW) nx = Math.min(nx, Math.max(0, hostW - (b.w || 240)));
       ny = Math.max(0, ny);
       b.x = nx; b.y = ny;
       panel.style.left = nx + "px";
@@ -2672,12 +2704,15 @@ body.booting .app { opacity: 0; }
     const b = store[panel.getAttribute("data-lz-key")];
     if (!b) return;
     const s = uiScaleFactor() || 1;
+    const hostW = pageId === "home"
+      ? Math.round(lzHost(pageEl).getBoundingClientRect().width / s) : 0;
     const sx = ev.clientX, sy = ev.clientY, ow = b.w, oh = b.h;
     panel.classList.add("lz-dragging");
     const move = (e) => {
       let nw = Math.round((ow + (e.clientX - sx) / s) / LZ_GRID) * LZ_GRID;
       let nh = Math.round((oh + (e.clientY - sy) / s) / LZ_GRID) * LZ_GRID;
       nw = Math.max(180, nw);
+      if (hostW) nw = Math.min(nw, Math.max(180, hostW - (b.x || 0)));
       nh = Math.max(70, nh);
       b.w = nw; b.h = nh;
       panel.style.width = nw + "px";
