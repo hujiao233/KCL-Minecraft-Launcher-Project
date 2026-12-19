@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 import traceback
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import requests
 from flask import Flask, jsonify, make_response, request, send_file, send_from_directory
@@ -443,7 +443,7 @@ def api_set_config():
                "authInjector", "resourceSource", "resourceMirror", "curseforgeKey",
                "language", "syncGameLang", "themePreset", "themeAccent",
                "titleAlign", "themePresets", "themeDark",
-               "autoMemory", "autoServer", "updateCheck", "updateUrl",
+               "autoMemory", "autoServer", "updateCheck", "updateUrl", "autoUpdate",
                "offlineMode", "siteUrl", "uiLayout"}
     clean = {k: v for k, v in patch.items() if k in allowed}
     if "maxMemory" in clean:
@@ -1273,6 +1273,7 @@ CHANGELOG: List[Dict[str, Any]] = [
             "版本列表支持自定义图标：在版本文件夹里放一张 icon.png（jpg / gif / webp 也行），该版本就会显示这张图，和 PCL 一样；没放的话继续显示草方块",
             "主页改版：原来的内容缩到左边 2/5，右边新增「Minecraft 更新公告板」——自动从中文 Minecraft Wiki 拉取最新的正式版更新和 wiki 最近更改，每 10 分钟刷新，也能手动刷新；点条目直达 wiki 原文",
             "公告板按 PCL CE 风格重做：分段标签切换「版本更新 / wiki 动态」，紧凑卡片列表带草方块图标和编辑摘要，一眼看清更新内容",
+            "新增自动更新：设置里开启后，启动时发现新版会自动下载并应用（沿用更新前的自动备份与失败回滚），完成后提示重启生效；同一版本不会重复更新",
             "其余功能不变，只是界面更好看了",
         ],
     },
@@ -1490,28 +1491,21 @@ def api_update_info():
     return ok({"current": core.APP_VERSION,
                "updateUrl": cfg.get("updateUrl", ""),
                "updateCheck": cfg.get("updateCheck", True),
+               "autoUpdate": bool(cfg.get("autoUpdate")),
+               "lastAutoUpdate": cfg.get("lastAutoUpdate", {}),
                "lastUpdate": cfg.get("lastUpdate", {}),
                "cache": {k: v for k, v in _update_cache.items() if k != "remote"}})
 
 
-@app.post("/api/update/apply")
-def api_update_apply():
+def _apply_update_files(remote: Dict[str, Any]) -> Dict[str, Any]:
     """
     把远端 files 映射里的文件逐个下载覆盖到 CL 目录。
     覆盖前先备份到 _备份/<时间戳>/，失败自动回滚。
+    成功返回结果 dict，失败抛异常（由调用方决定怎么呈现）。
     """
-    with _update_lock:
-        remote = _update_cache.get("remote")
-    if not remote:
-        r = fetch_update(True)
-        with _update_lock:
-            remote = _update_cache.get("remote")
-        if not remote:
-            return err("暂时拿不到更新信息")
-
     files = remote.get("files") or {}
     if not isinstance(files, dict) or not files:
-        return err("更新包里没有可更新的文件")
+        raise ValueError("更新包里没有可更新的文件")
 
     stamp = time.strftime("%Y%m%d-%H%M%S")
     backup_root = os.path.join(ROOT, "_备份", stamp)
@@ -1546,10 +1540,69 @@ def api_update_apply():
                     shutil.copy2(b, os.path.join(ROOT, rel))
             except Exception:
                 pass
-        return err("更新失败，已回滚：" + str(exc)[:120])
+        raise RuntimeError("更新失败，已回滚：" + str(exc)[:120]) from exc
 
-    return ok({"updated": written, "backup": backup_root,
-               "count": len(written), "latest": remote.get("version", "")})
+    return {"updated": written, "backup": backup_root,
+            "count": len(written), "latest": remote.get("version", "")}
+
+
+def _current_remote() -> Optional[Dict[str, Any]]:
+    with _update_lock:
+        remote = _update_cache.get("remote")
+    if not remote:
+        fetch_update(True)
+        with _update_lock:
+            remote = _update_cache.get("remote")
+    return remote
+
+
+@app.post("/api/update/apply")
+def api_update_apply():
+    remote = _current_remote()
+    if not remote:
+        return err("暂时拿不到更新信息")
+    try:
+        return ok(_apply_update_files(remote))
+    except Exception as exc:  # noqa: BLE001
+        return err(str(exc))
+
+
+@app.post("/api/update/auto")
+def api_update_auto():
+    """自动更新：开启开关 + 检测到新版时，静默下载并应用，记录以免重复更新。"""
+    cfg = core.load()
+    if not cfg.get("autoUpdate"):
+        return ok({"applied": False, "reason": "disabled"})
+    if cfg.get("offlineMode"):
+        return ok({"applied": False, "reason": "offline"})
+    if not cfg.get("updateCheck", True):
+        return ok({"applied": False, "reason": "checkDisabled"})
+
+    info = fetch_update(False)
+    if info.get("error") or not info.get("hasUpdate"):
+        return ok({"applied": False, "reason": info.get("error") or "noUpdate"})
+
+    latest = str(info.get("latest") or "")
+    last = (cfg.get("lastAutoUpdate") or {}).get("version")
+    if latest and latest == last:
+        return ok({"applied": False, "reason": "already", "latest": latest})
+
+    remote = _current_remote()
+    if not remote:
+        return ok({"applied": False, "reason": "noPackage", "latest": latest})
+    try:
+        result = _apply_update_files(remote)
+    except Exception as exc:  # noqa: BLE001
+        return ok({"applied": False, "reason": str(exc), "latest": latest})
+
+    try:
+        core.update({"lastAutoUpdate": {"version": latest, "at": time.time(),
+                                        "count": result["count"]}})
+    except Exception:
+        pass
+    result.update({"applied": True, "reason": "updated", "latest": latest,
+                   "needRestart": True})
+    return ok(result)
 
 
 # ---------------- 任务 ----------------

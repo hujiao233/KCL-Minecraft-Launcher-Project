@@ -1575,6 +1575,10 @@ body.booting .app { opacity: 0; }
               <label>检查更新</label>
               <label class="switch"><input type="checkbox" id="chkUpdate" checked><span>启动时检查更新（不强制）</span></label>
             </div>
+            <div class="form-row">
+              <label>自动更新</label>
+              <label class="switch"><input type="checkbox" id="chkAutoUpdate"><span>发现新版自动下载并更新（重启后生效）</span></label>
+            </div>
           </div>
 
           <div class="panel">
@@ -1713,7 +1717,7 @@ body.booting .app { opacity: 0; }
               <input class="input grow" id="inpUpdateUrl" placeholder="可选：填写更新清单 URL（JSON）">
             </div>
             <div class="hint" id="updateHint">
-              留空则完全不联网检查。填入地址后每次启动后台静默检查一次，发现新版本只提示，不强制更新。
+              留空则完全不联网检查。填入地址后每次启动后台静默检查一次；开启「自动更新」后会静默下载并应用，重启启动器即可生效（更新前自动备份，失败会回滚）。
             </div>
           </div>
         </div>
@@ -3155,7 +3159,7 @@ body.booting .app { opacity: 0; }
     setInterval(pollSelfCheck, 2000);
     pollSelfCheck();
     // 后台静默检查更新（失败也不提示，绝不阻塞启动）
-    try { checkUpdate(true); } catch (e) {}
+    try { checkUpdate(true).then(() => { if (state.cfg && state.cfg.autoUpdate) autoUpdate(); }); } catch (e) {}
     // 公告板：首次加载 + 每 10 分钟静默刷新（失败不提示，不阻塞启动）
     try { loadWikiNews(); } catch (e) {}
     setInterval(() => { if (state.page === "home") loadWikiNews(); }, 600000);
@@ -5516,6 +5520,23 @@ body.booting .app { opacity: 0; }
     }
   }
 
+  async function autoUpdate() {
+    try {
+      const r = await post("/api/update/auto", {});
+      const d = r && r.data;
+      if (!d || !d.applied) return;
+      toast((LANG === "en" ? "Auto-updated to v" : "已自动更新至 v") + (d.latest || "") +
+            (LANG === "en" ? ". Restart to take effect." : "，重启启动器后生效。"), "ok");
+      _updInfo = null;
+      renderUpdate();
+      const bar = $("#updateBar");
+      if (bar) bar.hidden = true;
+      await loadConfig();
+    } catch (e) {
+      // 自动更新失败不打扰用户，手动更新仍可用
+    }
+  }
+
   // ---------- 配置回显 ----------
   function autoMemMB(total) {
     const t = total || 8192;
@@ -5549,6 +5570,8 @@ body.booting .app { opacity: 0; }
     if (asv) asv.checked = !!c.autoServer;
     const uc = $("#chkUpdate");
     if (uc) uc.checked = c.updateCheck !== false;
+    const au = $("#chkAutoUpdate");
+    if (au) au.checked = !!c.autoUpdate;
     const sg = $("#chkSyncGameLang");
     if (sg) sg.checked = c.syncGameLang !== false;
     const uu = $("#inpUpdateUrl");
@@ -6418,6 +6441,14 @@ body.booting .app { opacity: 0; }
       uc.addEventListener("change", () => {
         state.cfg.updateCheck = uc.checked;
         post("/api/config", { updateCheck: uc.checked });
+      });
+    }
+    const au = $("#chkAutoUpdate");
+    if (au) {
+      au.checked = !!(state.cfg || {}).autoUpdate;
+      au.addEventListener("change", () => {
+        state.cfg.autoUpdate = au.checked;
+        post("/api/config", { autoUpdate: au.checked });
       });
     }
 

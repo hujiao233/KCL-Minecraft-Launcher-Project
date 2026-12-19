@@ -101,7 +101,9 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "autoServer": False,          # 启动游戏时同时启动本地服务端
     "updateCheck": True,          # 启动时检查更新（非强制）
     "updateUrl": "",
+    "autoUpdate": False,          # 检测到新版后自动下载并应用（下次启动生效）
     "lastUpdate": {},
+    "lastAutoUpdate": {},         # 最近一次自动更新记录：{version, at, count}
     "changelogSeenVersion": "",   # 用户已看过的更新说明版本号，等于当前版本时不再弹窗
     # ---------- 网站连接 ----------
     "offlineMode": False,         # 关闭与外界连接：不连 KCL 服务器（更新/开发空间），其它下载正常
