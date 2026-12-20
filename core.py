@@ -201,13 +201,18 @@ def _mem_round(mb: int) -> int:
 
 
 def _mem_base_by_total(total: int) -> int:
-    """按物理内存总量给出的基准推荐值（不考虑当前占用）。"""
-    for threshold, value in ((4 * 1024, 1536), (6 * 1024, 2048), (8 * 1024, 3072),
-                             (12 * 1024, 3584), (16 * 1024, 4096), (24 * 1024, 5120),
-                             (32 * 1024, 6144), (48 * 1024, 7168)):
+    """按物理内存总量给出的基准推荐值（不考虑当前占用）。
+
+    约取物理内存的一半：现代 Minecraft + 模组包很吃内存，旧的「四分之一」
+    档位（16G 只给 4G）明显偏保守，是「拉满还是卡」的主因。上限 20G，
+    再多给 JVM 反而因 GC 停顿变长而更卡。
+    """
+    for threshold, value in ((4 * 1024, 2048), (6 * 1024, 3072), (8 * 1024, 4096),
+                             (12 * 1024, 6144), (16 * 1024, 8192), (24 * 1024, 12288),
+                             (32 * 1024, 16384), (48 * 1024, 20480)):
         if total <= threshold:
             return value
-    return 8192
+    return 20480
 
 
 def _mem_reserve(total: int) -> int:
@@ -237,8 +242,15 @@ def memory_advice(cfg: Dict[str, Any] | None = None, vid: str = "") -> Dict[str,
     base = _mem_base_by_total(total)
     reserve = _mem_reserve(total)
     cap = _mem_round(avail - reserve)          # 此刻最多能给游戏多少
-    recommended = _mem_round(min(base, cap))
-    recommended = max(1024, min(recommended, 16384))
+    floor = max(1024, _mem_round(base * 0.65))  # 地板：后台程序波动不该把游戏内存砍半
+    if cap >= base:
+        recommended = base                      # 可用充足，按物理内存基准给
+    elif cap >= floor:
+        recommended = cap                       # 略紧，按此刻可用给
+    else:
+        # 只有系统真的被占满（≥90%）才跌破地板，否则稳住地板避免推荐值忽高忽低
+        recommended = max(1024, cap) if load_pct >= 90 else floor
+    recommended = max(1024, min(recommended, 32768))
 
     if vid:
         st = version_settings(vid, cfg)
@@ -249,13 +261,18 @@ def memory_advice(cfg: Dict[str, Any] | None = None, vid: str = "") -> Dict[str,
 
     reasons: List[str] = []
     level = "ok"
-    if cap < base:
-        reasons.append("此刻可用内存 %d MB，扣掉系统预留 %d MB 后，最多能给游戏 %d MB"
-                       % (avail, reserve, cap))
-        level = "tight" if cap < base * 0.6 else "warn"
+    if cap >= base:
+        reasons.append("可用内存充足（%d MB），按物理内存 %d GB 的推荐值分配 %d MB"
+                       % (avail, max(1, round(total / 1024)), recommended))
+    elif load_pct >= 90:
+        reasons.append("系统内存已极度紧张（占用 %d%%），此刻只能给游戏 %d MB，"
+                       "建议关掉占内存的程序再启动" % (load_pct, recommended))
+        level = "tight"
     else:
-        reasons.append("可用内存充足（%d MB），按物理内存 %d GB 的推荐值分配"
-                       % (avail, max(1, round(total / 1024))))
+        reasons.append("此刻可用 %d MB，扣掉系统预留 %d MB 后余 %d MB；"
+                       "为避免后台程序波动把游戏内存砍半，按 %d MB 分配"
+                       % (avail, reserve, cap, recommended))
+        level = "warn"
     if load_pct >= 85:
         reasons.append("内存占用已达 %d%%，建议先关掉占内存的程序再启动" % load_pct)
         level = "tight"

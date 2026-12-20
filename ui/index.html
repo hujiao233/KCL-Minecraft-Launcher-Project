@@ -5556,16 +5556,17 @@ body.booting .app { opacity: 0; }
 
   // ---------- 配置回显 ----------
   function autoMemMB(total) {
+    // 与后端 core._mem_base_by_total 保持一致（约物理内存一半，上限 20G）
     const t = total || 8192;
-    if (t <= 4096) return 1536;
-    if (t <= 6144) return 2048;
-    if (t <= 8192) return 3072;
-    if (t <= 12288) return 3584;
-    if (t <= 16384) return 4096;
-    if (t <= 24576) return 5120;
-    if (t <= 32768) return 6144;
-    if (t <= 49152) return 7168;
-    return 8192;
+    if (t <= 4096) return 2048;
+    if (t <= 6144) return 3072;
+    if (t <= 8192) return 4096;
+    if (t <= 12288) return 6144;
+    if (t <= 16384) return 8192;
+    if (t <= 24576) return 12288;
+    if (t <= 32768) return 16384;
+    if (t <= 49152) return 20480;
+    return 20480;
   }
 
   function syncExtrasFromConfig() {

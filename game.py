@@ -480,7 +480,7 @@ def build_command(vid: str, account: Dict[str, str], cfg: Dict[str, Any],
     else:
         mem = int(mem_info.get("recommended") or core.auto_memory_mb(cfg))
         mem_src = "实时自动"
-    mem = max(1024, min(int(mem), 16384))
+    mem = max(1024, min(int(mem), 32768))
 
     asset_index_id = (vj.get("assetIndex") or {}).get("id") or vj.get("assets") or ""
 
