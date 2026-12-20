@@ -89,3 +89,44 @@ def test_no_force_respects_switch(force_env):
     r = server.app.test_client().post("/api/update/auto")
     assert r.get_json()["data"]["reason"] == "disabled"
     assert force_env["applied"] == 0
+
+
+# ---------- fetch_update：force 只在版本确实更新时触发 ----------
+
+class _Resp:
+    def __init__(self, payload):
+        self._payload = payload
+    def raise_for_status(self):
+        pass
+    def json(self):
+        return self._payload
+
+
+def _fetch(monkeypatch, manifest):
+    """让 fetch_update 走一次真实解析，但网络返回伪清单。"""
+    monkeypatch.setattr(core, "load", lambda: {"updateUrl": "http://x/u.json",
+                                               "updateCheck": True, "offlineMode": False})
+    monkeypatch.setattr(server, "_update_cache", {"checkedAt": 0})
+    monkeypatch.setattr(server.requests.Session, "get", lambda self, url, **kw: _Resp(manifest))
+    monkeypatch.setattr(core, "update", lambda p: None)
+    return server.fetch_update(True)
+
+
+def test_force_not_triggered_when_already_patched(monkeypatch):
+    """已是 1.3.2a 且清单 force 指向 1.3.2a，不应再强制更新自己。"""
+    out = _fetch(monkeypatch, {"version": "1.3.2a", "force": True,
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True
+    assert out["hasUpdate"] is False
+
+
+def test_force_triggered_for_older_version(monkeypatch):
+    """1.3.2 用户遇到 force 清单 1.3.2a，必须强制更新。"""
+    out = _fetch(monkeypatch, {"version": "1.3.2a", "force": True,
+                               "files": {"server.py": "http://x/s"}})
+    # 当前代码版本已是 1.3.2a，用更低版本模拟老用户
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.2")
+    out = _fetch(monkeypatch, {"version": "1.3.2a", "force": True,
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True
+    assert out["hasUpdate"] is True

@@ -1239,10 +1239,13 @@ def fetch_update(force: bool = False) -> Dict[str, Any]:
             if not isinstance(files, dict):
                 files = {}
             force = bool(data.get("force"))
+            newer = _vkey(latest) > _vkey(core.APP_VERSION)
+            # 强制补丁只在版本确实更新时触发；已是该版本的用户不被反复强制。
+            has_update = newer if force else (newer or bool(files))
 
             result.update({
                 "checked": True,
-                "hasUpdate": force or _vkey(latest) > _vkey(core.APP_VERSION) or bool(files),
+                "hasUpdate": has_update,
                 "latest": latest,
                 "notes": str(data.get("notes") or ""),
                 "url": str(data.get("url") or ""),
