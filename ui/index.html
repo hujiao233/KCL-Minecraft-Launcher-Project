@@ -735,6 +735,12 @@ input[type=range]::-webkit-slider-thumb {
   white-space: pre-wrap; line-height: 1.6;
 }
 .update-panel > .head-actions { display: flex; gap: 8px; flex: none; }
+.update-panel.force {
+  background: linear-gradient(100deg, rgba(255,120,120,.18), rgba(255,240,240,.06));
+  border-color: #f0a0a0;
+}
+.update-panel.force .update-dot { background: #e05050; box-shadow: 0 0 0 4px rgba(224,80,80,.2); }
+.update-panel.force .update-title { color: #c62828; }
 
 /* ---------- 指南页 ---------- */
 .guide-wrap { max-width: 940px; margin: 0 auto; }
@@ -3159,7 +3165,7 @@ body.booting .app { opacity: 0; }
     setInterval(pollSelfCheck, 2000);
     pollSelfCheck();
     // 后台静默检查更新（失败也不提示，绝不阻塞启动）
-    try { checkUpdate(true).then(() => { if (state.cfg && state.cfg.autoUpdate) autoUpdate(); }); } catch (e) {}
+    try { checkUpdate(true).then(() => { if ((_updInfo && _updInfo.force) || (state.cfg && state.cfg.autoUpdate)) autoUpdate(); }); } catch (e) {}
     // 公告板：首次加载 + 每 10 分钟静默刷新（失败不提示，不阻塞启动）
     try { loadWikiNews(); } catch (e) {}
     setInterval(() => { if (state.page === "home") loadWikiNews(); }, 600000);
@@ -3317,6 +3323,8 @@ body.booting .app { opacity: 0; }
 
     const btn = $("#btnLaunch");
     btn.disabled = true;
+    stopLaunchProgress();          // 清掉上一次残留
+    startLaunchProgress();         // 校验通过后才走进度条
     setStatus("正在校验游戏文件…", "run");
     state.lastLogLen = 0;
     $("#logBox").textContent = "";
@@ -3324,6 +3332,7 @@ body.booting .app { opacity: 0; }
     const r = await post("/api/launch", { version: vid, account: acc });
     btn.disabled = false;
     if (!r.ok) {
+      stopLaunchProgress();        // 关键：失败就停，别停在「正在进入游戏…」误导
       setStatus(r.msg || "启动失败", "err");
       toast(r.msg || "启动失败", "err");
       if (r.missing) {
@@ -3348,6 +3357,7 @@ body.booting .app { opacity: 0; }
     (r.data.warns || []).forEach((w) => setTimeout(() => toast(w, "warn"), 400));
     btn.classList.add("running");
     btn.querySelector("span").textContent = "运 行 中";
+    setTimeout(stopLaunchProgress, 600);   // 成功后收掉进度条，露出「运行中」状态
   }
 
   async function pollStatus() {
@@ -5453,24 +5463,31 @@ body.booting .app { opacity: 0; }
       }
       return;
     }
+    const force = !!i.force;
     const title = $("#updateTitle");
     const sub = $("#updateSub");
+    const ignore = $("#btnIgnoreUpdate");
     if (title) {
-      title.textContent = LANG === "en"
-        ? "Update available: v" + (i.latest || "?")
-        : "发现新版本：v" + (i.latest || "?");
+      title.textContent = force
+        ? (LANG === "en" ? "Required update: v" + (i.latest || "?") : "强制更新：v" + (i.latest || "?"))
+        : (LANG === "en" ? "Update available: v" + (i.latest || "?") : "发现新版本：v" + (i.latest || "?"));
     }
     const lines = [];
+    if (force) lines.push(LANG === "en" ? "Security fix — this update cannot be skipped." : "紧急修复补丁，必须更新后才能继续使用。");
     if (i.notes) lines.push(i.notes);
     lines.push(LANG === "en"
       ? "Current v" + cur + " → v" + (i.latest || "?") + (i.fileCount ? " · " + i.fileCount + " file(s)" : "")
       : "当前 v" + cur + " → v" + (i.latest || "?") + (i.fileCount ? " · 共 " + i.fileCount + " 个文件" : ""));
     if (sub) sub.textContent = lines.join("\n");
-    if (bar) bar.hidden = false;
+    if (bar) {
+      bar.hidden = false;
+      bar.classList.toggle("force", force);
+    }
+    if (ignore) ignore.hidden = force;       // 强制更新：藏掉「稍后」
     if (hint) {
-      hint.textContent = LANG === "en"
-        ? "New version found. Update only when you click the button."
-        : "检测到新版本，只有你点「立即更新」才会写入文件。";
+      hint.textContent = force
+        ? (LANG === "en" ? "Applying the required update automatically… restart to finish." : "正在自动应用强制更新，完成后重启启动器即可生效。")
+        : (LANG === "en" ? "New version found. Update only when you click the button." : "检测到新版本，只有你点「立即更新」才会写入文件。");
     }
   }
 
@@ -6621,11 +6638,8 @@ body.booting .app { opacity: 0; }
     if (br) br.addEventListener("click", () => devConnectOnce());
 
     // ---- 启动进度 ----
-    const lb = $("#btnLaunch");
-    if (lb) lb.addEventListener("click", () => {
-      startLaunchProgress();
-      setTimeout(stopLaunchProgress, 12000);
-    });
+    // 进度条由 doLaunch 按结果控制：失败立刻停，成功走到最后再停。
+    // 不再在点击时无条件启动，避免认证失败时仍显示「正在进入游戏…」误导用户。
 
     // ---- 崩溃轮询 ----
     setInterval(checkCrash, 1500);

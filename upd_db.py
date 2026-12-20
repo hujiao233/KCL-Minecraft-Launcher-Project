@@ -49,6 +49,7 @@ def init_db() -> None:
                     url        TEXT DEFAULT '',
                     published  INTEGER NOT NULL DEFAULT 0,
                     is_current INTEGER NOT NULL DEFAULT 0,
+                    force      INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT DEFAULT ''
                 );
                 CREATE TABLE IF NOT EXISTS items (
@@ -188,6 +189,10 @@ def init_db() -> None:
                 );
                 """
             )
+            # 老库幂等迁移：补 force 列（CREATE TABLE IF NOT EXISTS 不改已存在的表）
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(releases)")}
+            if "force" not in cols:
+                conn.execute("ALTER TABLE releases ADD COLUMN force INTEGER NOT NULL DEFAULT 0")
             conn.commit()
         finally:
             conn.close()

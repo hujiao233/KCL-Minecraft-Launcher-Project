@@ -108,6 +108,19 @@ def test_manifest_merges_notes_and_files(env, tmp_path):
     assert mf["notes"].startswith("这次改了不少东西")
     assert "- 新增：暗色主题" in mf["notes"]
     assert mf["files"] == {"main.py": "http://example.com:8756/d/%d" % fid}
+    assert mf["force"] is False
+
+
+def test_manifest_force_flag(env):
+    """紧急补丁标记 force 后，清单必须带 force=true 供启动器强制更新。"""
+    b = body("1.3.2a")
+    b["force"] = True
+    rid = create_release(b)["id"]
+    publish_release(rid, True)
+    mf = manifest_of(current_release(), "http://example.com:8756/")
+    assert mf["version"] == "1.3.2a"
+    assert mf["force"] is True
+    assert first(rid)["force"] is True
 
 
 def test_save_file_rejects_blank_rel_and_bad_release(env, tmp_path):

@@ -1163,19 +1163,27 @@ _update_cache: Dict[str, Any] = {
 
 
 def _vkey(v: str) -> tuple:
-    """把 '0.2.1' 之类转成可比较的元组，非数字部分忽略。"""
-    out = []
-    for part in str(v or "0").split("."):
+    """版本号 → 可比较元组。末尾字母后缀当补丁号：a=1、b=2…，无后缀为 0。
+    这样 1.3.2a > 1.3.2，紧急补丁能触发更新。"""
+    s = str(v or "0").strip().lower()
+    tail = ""
+    i = len(s) - 1
+    while i >= 0 and "a" <= s[i] <= "z":
+        tail = s[i] + tail
+        i -= 1
+    nums = []
+    for part in s[: i + 1].split("."):
         num = ""
         for ch in part:
             if ch.isdigit():
                 num += ch
             else:
                 break
-        out.append(int(num) if num else 0)
-    while len(out) < 3:
-        out.append(0)
-    return tuple(out[:4])
+        nums.append(int(num) if num else 0)
+    while len(nums) < 3:
+        nums.append(0)
+    patch = sum(ord(c) - 96 for c in tail)  # a=1, b=2 …
+    return tuple(nums[:4]) + (patch,)
 
 
 def fetch_update(force: bool = False) -> Dict[str, Any]:
@@ -1198,6 +1206,7 @@ def fetch_update(force: bool = False) -> Dict[str, Any]:
             "notes": "",
             "url": "",
             "fileCount": 0,
+            "force": False,
             "error": None,
             "checkedAt": now,
         }
@@ -1229,14 +1238,16 @@ def fetch_update(force: bool = False) -> Dict[str, Any]:
             files = data.get("files") or {}
             if not isinstance(files, dict):
                 files = {}
+            force = bool(data.get("force"))
 
             result.update({
                 "checked": True,
-                "hasUpdate": _vkey(latest) > _vkey(core.APP_VERSION) or bool(files),
+                "hasUpdate": force or _vkey(latest) > _vkey(core.APP_VERSION) or bool(files),
                 "latest": latest,
                 "notes": str(data.get("notes") or ""),
                 "url": str(data.get("url") or ""),
                 "fileCount": len(files),
+                "force": force,
                 "error": None,
             })
             _update_cache.update(result)
@@ -1260,6 +1271,15 @@ def api_update_check():
 
 # 更新日志（新版本发版时往列表头部追加一条）
 CHANGELOG: List[Dict[str, Any]] = [
+    {
+        "version": "1.3.2a",
+        "date": "2026-12-20",
+        "title": "紧急修复：启动失败不再假装在进入游戏",
+        "items": [
+            "修复：账号令牌失效、文件缺失等启动失败时，进度条不再继续走到「正在进入游戏…」误导你——现在会立刻停下并显示真正的错误原因",
+            "这是一次强制更新：检测到后会自动下载并应用，重启启动器即可生效；更新前照旧自动备份，失败自动回滚",
+        ],
+    },
     {
         "version": "1.3.2",
         "date": "2026-12-06",
@@ -1569,16 +1589,18 @@ def api_update_apply():
 
 @app.post("/api/update/auto")
 def api_update_auto():
-    """自动更新：开启开关 + 检测到新版时，静默下载并应用，记录以免重复更新。"""
+    """自动更新：用户开启开关、或清单标记 force（强制补丁）时，静默下载并应用。
+    应用后记录版本以免重复更新；离线时无法下载，仍跳过。"""
     cfg = core.load()
-    if not cfg.get("autoUpdate"):
-        return ok({"applied": False, "reason": "disabled"})
     if cfg.get("offlineMode"):
         return ok({"applied": False, "reason": "offline"})
     if not cfg.get("updateCheck", True):
         return ok({"applied": False, "reason": "checkDisabled"})
 
     info = fetch_update(False)
+    force = bool(info.get("force"))
+    if not force and not cfg.get("autoUpdate"):
+        return ok({"applied": False, "reason": "disabled"})
     if info.get("error") or not info.get("hasUpdate"):
         return ok({"applied": False, "reason": info.get("error") or "noUpdate"})
 
@@ -1601,7 +1623,7 @@ def api_update_auto():
     except Exception:
         pass
     result.update({"applied": True, "reason": "updated", "latest": latest,
-                   "needRestart": True})
+                   "force": force, "needRestart": True})
     return ok(result)
 
 

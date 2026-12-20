@@ -43,6 +43,7 @@ def release_summary(conn, row) -> dict:
         "totalSize": total,
         "published": bool(row["published"]),
         "isCurrent": bool(row["is_current"]),
+        "force": bool(row["force"]) if "force" in row.keys() else False,
         "createdAt": row["created_at"] or "",
     }
 
@@ -103,13 +104,14 @@ def create_release(body: dict) -> dict:
             if exists:
                 return {"ok": False, "msg": "版本号 %s 已存在" % version}
             cur = conn.execute(
-                "INSERT INTO releases(version, title, notes, url, created_at) "
-                "VALUES(?, ?, ?, ?, ?)",
+                "INSERT INTO releases(version, title, notes, url, force, created_at) "
+                "VALUES(?, ?, ?, ?, ?, ?)",
                 (
                     version,
                     strval(body.get("title"), 200),
                     strval(body.get("notes"), 20000),
                     strval(body.get("url"), 1000),
+                    1 if body.get("force") else 0,
                     time.strftime("%Y-%m-%d %H:%M:%S"),
                 ),
             )
@@ -139,13 +141,14 @@ def update_release(rid: int, body: dict) -> dict:
             if dup:
                 return {"ok": False, "msg": "版本号 %s 已被其它记录占用" % version}
             conn.execute(
-                "UPDATE releases SET version = ?, title = ?, notes = ?, url = ? "
+                "UPDATE releases SET version = ?, title = ?, notes = ?, url = ?, force = ? "
                 "WHERE id = ?",
                 (
                     version,
                     strval(body.get("title"), 200),
                     strval(body.get("notes"), 20000),
                     strval(body.get("url"), 1000),
+                    1 if body.get("force") else 0,
                     rid,
                 ),
             )
@@ -325,12 +328,17 @@ def manifest_of(row: sqlite3.Row, base_url: str) -> dict:
     notes = (row["notes"] or "").strip()
     if items:
         notes = (notes + ("\n\n" if notes else "") + "\n".join("- " + i for i in items)).strip()
+    try:
+        force = bool(row["force"])
+    except (IndexError, KeyError):
+        force = False
     return {
         "version": row["version"],
         "title": row["title"] or "",
         "notes": notes,
         "url": row["url"] or "",
         "publishedAt": row["created_at"] or "",
+        "force": force,
         "files": files,
     }
 
