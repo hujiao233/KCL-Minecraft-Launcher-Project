@@ -94,6 +94,25 @@ LAUNCHER_FILES = [
     "ui/assets/blocks/Grass.png", "ui/assets/blocks/Anvil.png",
     "ui/assets/blocks/NeoForge.png", "ui/assets/blocks/Fabric.png",
     "ui/assets/blocks/Quilt.png", "ui/assets/hujiao233.png",
+    "mod_manager.py",
+    "plugins/__init__.py",
+    "plugins/multiplayer/__init__.py",
+    "plugins/multiplayer/bridge.py",
+    "plugins/multiplayer/cli.py",
+    "plugins/multiplayer/code.py",
+    "plugins/multiplayer/core_manager.py",
+    "plugins/multiplayer/lan.py",
+    "plugins/multiplayer/logger.py",
+    "plugins/multiplayer/orchestrator.py",
+    "plugins/multiplayer/providers/__init__.py",
+    "plugins/multiplayer/providers/base.py",
+    "plugins/multiplayer/providers/local.py",
+    "plugins/multiplayer/providers/p2p.py",
+    "plugins/multiplayer/providers/registry.py",
+    "plugins/multiplayer/providers/tailscale.py",
+    "plugins/multiplayer/providers/zerotier.py",
+    "plugins/multiplayer/terracotta.py",
+    "plugins/multiplayer/world_select.py",
 ]
 
 # 需要逐个校验包完整性的内容目录
@@ -1275,6 +1294,17 @@ def api_update_check():
 # 更新日志（新版本发版时往列表头部追加一条）
 CHANGELOG: List[Dict[str, Any]] = [
     {
+        "version": "1.3.3",
+        "date": "2026-12-20",
+        "title": "联机直连陶瓦 + 版本模组管理",
+        "items": [
+            "新增「联机」页：直连陶瓦官方核心，可自动安装核心、开房 / 输入房间码加入，支持自动启动游戏并直接进入存档或连入服务器",
+            "每个版本卡新增「模组管理」：列出模组图标和真实名称，支持启用、禁用、删除以及从本地文件安装模组",
+            "修复弹窗图层：底部提示条和普通弹窗不再被窗口边缘或引导浮层挡住；首页头像改成圆角方形",
+            "保留 1.3.2a 的启动失败进度条修复与内存推荐调整；本次为非强制更新",
+        ],
+    },
+    {
         "version": "1.3.2a",
         "date": "2026-12-20",
         "title": "紧急修复：启动失败不再假装在进入游戏",
@@ -2433,3 +2463,87 @@ def api_memory_optimize():
     adv["jvmArgs"] = str(_vs.get("jvmArgs") if _vs.get("jvmArgs") is not None
                          else _cfg.get("jvmArgs") or "")
     return ok(adv)
+
+
+# ---------------------------------------------------------------- 本地模组管理
+# 版本卡「模组管理」用：列出 / 图标 / 启停 / 删除 / 从本地文件安装。
+# 只做文件操作，不联网、不改资源广场；mod_manager 缺失时不影响本体。
+try:
+    import mod_manager as _mm
+
+    @app.get("/api/mods/local")
+    def api_mods_local():
+        vid = (request.args.get("vid") or "").strip()
+        if not vid:
+            return err("请指定版本")
+        return ok(_mm.list_mods(vid))
+
+    @app.post("/api/mods/toggle")
+    def api_mods_toggle():
+        body = request.get_json(force=True, silent=True) or {}
+        vid = str(body.get("vid") or "").strip()
+        f = str(body.get("file") or "").strip()
+        if not vid or not f:
+            return err("缺少参数")
+        r = _mm.set_enabled(vid, f, bool(body.get("enabled")))
+        return ok(r) if r.get("ok") else err(r.get("msg") or "操作失败")
+
+    @app.post("/api/mods/delete")
+    def api_mods_delete():
+        body = request.get_json(force=True, silent=True) or {}
+        vid = str(body.get("vid") or "").strip()
+        f = str(body.get("file") or "").strip()
+        if not vid or not f:
+            return err("缺少参数")
+        r = _mm.delete(vid, f)
+        return ok(r) if r.get("ok") else err(r.get("msg") or "删除失败")
+
+    @app.post("/api/mods/bulk")
+    def api_mods_bulk():
+        body = request.get_json(force=True, silent=True) or {}
+        vid = str(body.get("vid") or "").strip()
+        files = [str(x) for x in (body.get("files") or []) if str(x).strip()]
+        action = str(body.get("action") or "")
+        if not vid or not files or action not in ("enable", "disable", "delete"):
+            return err("缺少参数或操作类型不合法")
+        return ok(_mm.bulk(vid, files, action, body.get("enabled")))
+
+    @app.post("/api/mods/install-file")
+    def api_mods_install_file():
+        """从用户选择的文件安装 mod（multipart/form-data，不联网）。"""
+        vid = str(request.form.get("vid") or "").strip()
+        fu = request.files.get("file")
+        if not vid:
+            return err("请指定版本")
+        if not fu or not fu.filename:
+            return err("请选择要安装的模组文件")
+        data = fu.read()
+        r = _mm.install_upload(vid, fu.filename, data)
+        return ok(r) if r.get("ok") else err(r.get("msg") or "安装失败")
+
+    @app.post("/api/mods/open")
+    def api_mods_open():
+        body = request.get_json(force=True, silent=True) or {}
+        vid = str(body.get("vid") or "").strip()
+        if not vid:
+            return err("请指定版本")
+        d = _mm.mods_dir(vid)
+        os.makedirs(d, exist_ok=True)
+        try:
+            os.startfile(d)  # noqa: S606 - Windows 专有
+        except Exception as e:  # noqa: BLE001
+            return err(str(e))
+        return ok({"dir": d})
+
+except Exception as _mm_e:  # noqa: BLE001
+    print("[KCL] mod_manager 未加载（不影响本体）: %s" % _mm_e)
+
+
+# ---------------------------------------------------------------- 可选插件
+# 联机插件（plugins/multiplayer）自带 Blueprint，插件不存在或导入失败时
+# 完全不影响启动器本体：这里只做一次挂载尝试，其余逻辑都在插件目录内。
+try:
+    from plugins.multiplayer import bridge as _mp_bridge
+    app.register_blueprint(_mp_bridge.bp)
+except Exception as _mp_e:  # noqa: BLE001
+    print("[KCL] 联机插件未加载（不影响本体）: %s" % _mp_e)

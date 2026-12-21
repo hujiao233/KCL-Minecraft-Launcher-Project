@@ -29,8 +29,8 @@ def test_vkey_plain_versions_still_ordered():
     assert server._vkey("1.2.9") < server._vkey("1.3.0")
 
 
-def test_app_version_is_patch():
-    assert core.APP_VERSION == "1.3.2a"
+def test_app_version_matches_release():
+    assert core.APP_VERSION == "1.3.3"
 
 
 # ---------- 强制更新 ----------
