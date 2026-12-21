@@ -1023,6 +1023,10 @@ body.booting .app { opacity: 0; }
         <svg viewBox="0 0 24 24"><path d="M4 5h16v5H4zM4 14h16v5H4z" /><circle cx="7" cy="7.5" r="1" fill="#fff"/><circle cx="7" cy="16.5" r="1" fill="#fff"/><path d="M11 7.5h6M11 16.5h6" stroke="#fff" stroke-width="1.5" fill="none"/></svg>
         <span>找服务器</span>
       </button>
+      <button class="nav-btn" data-page="mp">
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="6" r="2.6"/><circle cx="18" cy="18" r="2.6"/><path d="M8.3 10.9 15.7 7.1M8.3 13.1l7.4 3.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span>联机</span>
+      </button>
       <button class="nav-btn" data-page="accounts">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5z"/></svg>
         <span>账户</span>
@@ -1863,6 +1867,109 @@ body.booting .app { opacity: 0; }
         </div>
       </section>
 
+      <!-- ================= 联机（陶瓦插件） ================= -->
+      <section class="page" id="page-mp">
+        <style>
+          .mp-wrap { max-width: 1080px; }
+          .mp-cr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+                   border: 1px solid var(--line); border-radius: var(--radius-sm);
+                   background: linear-gradient(135deg, rgba(143,216,255,.22), rgba(143,216,255,.08));
+                   padding: 9px 13px; margin-bottom: 14px; font-size: 12px; color: var(--deep); }
+          .mp-cr b { font-size: 13px; }
+          .mp-cr .muted { color: var(--ice-3); }
+          .mp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+          .mp-grid .panel { margin-bottom: 0; }
+          .mp-kv { display: grid; grid-template-columns: 96px 1fr; gap: 4px 8px;
+                   font-size: 12.5px; line-height: 1.7; }
+          .mp-kv .k { color: var(--muted); }
+          .mp-kv .v { color: var(--text); word-break: break-all; }
+          .mp-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+          .mp-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+          .mp-row label { font-size: 12px; color: var(--muted); flex: 0 0 62px; }
+          .mp-row .select, .mp-row .input { flex: 1; min-width: 120px; }
+          .mp-code { font-family: Consolas, "Courier New", monospace; font-size: 13px;
+                     background: var(--bg-soft); border: 1px dashed var(--ice-1);
+                     border-radius: 8px; padding: 8px 10px; word-break: break-all;
+                     color: var(--deep); margin-top: 5px; user-select: all; }
+          .mp-bar { height: 7px; border-radius: 4px; background: var(--bg-soft);
+                    overflow: hidden; margin-top: 10px; }
+          .mp-bar > i { display: block; height: 100%; width: 0; border-radius: 4px;
+                        background: linear-gradient(90deg, var(--ice-1), var(--ice-3));
+                        transition: width .25s ease; }
+          .mp-msg { font-size: 12.5px; color: var(--ice-3); margin-top: 8px; min-height: 18px; }
+          .mp-steps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+          .mp-step { font-size: 11.5px; padding: 3px 9px; border-radius: 999px;
+                     background: rgba(143,216,255,.18); color: var(--deep); }
+          .mp-step.done { background: rgba(42,163,107,.16); color: var(--ok); }
+          .mp-step.failed { background: rgba(217,83,79,.14); color: var(--err); }
+          .mp-log { max-height: 180px; overflow: auto; background: var(--bg-soft);
+                    border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px;
+                    font: 11.5px/1.65 Consolas, "Courier New", monospace; color: var(--muted);
+                    white-space: pre-wrap; word-break: break-all; }
+          .mp-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+                    background: var(--muted); margin-right: 5px; }
+          .mp-dot.on { background: var(--ok); }
+        </style>
+        <div class="mp-wrap">
+          <div class="mp-cr">
+            <b>Terracotta | 陶瓦联机 © Burning_TNT</b>
+            <span class="muted">· 官方组件由 KCL 联机插件通过本地 HTTP API 调用，不随启动器分发</span>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><span>联机通道 · 官方核心</span>
+              <div class="head-actions">
+                <button class="btn xs ghost" data-mp="refresh">刷新</button>
+              </div>
+            </div>
+            <div class="mp-kv" id="mpStatus">
+              <span class="k">读取中</span><span class="v">…</span>
+            </div>
+            <div class="mp-acts">
+              <button class="btn sm primary" data-mp="install">安装 / 重装核心</button>
+              <button class="btn sm" data-mp="check">检查官方更新</button>
+              <button class="btn sm" data-mp="cancel">取消安装</button>
+            </div>
+            <div class="mp-bar"><i id="mpBar"></i></div>
+            <div class="mp-msg" id="mpMsg">首次使用需联网下载约 8 MB，装好后离线可用。</div>
+          </div>
+
+          <div class="mp-grid" style="margin-top:14px">
+            <div class="panel">
+              <div class="panel-head"><span>我是房主 · 开房间</span></div>
+              <div class="hint">选存档 → 自动启动游戏并直接进存档 → 陶瓦扫描局域网端口 → 生成房间码。</div>
+              <div class="mp-row"><label>存档</label><select class="select" id="mpWorld"></select></div>
+              <div class="mp-row"><label>游戏版本</label><input class="input" id="mpHostVid" placeholder="留空 = 自动识别"></div>
+              <div class="mp-acts">
+                <button class="btn sm primary" data-mp="host">创建房间（会启动游戏）</button>
+              </div>
+              <div class="hint" style="margin-top:8px">⚠ 游戏里仍需手动点一次「对局域网开放」。Quick Play 需要 MC 1.20+。</div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head"><span>我是客人 · 加入房间</span></div>
+              <div class="hint">粘贴陶瓦官方房间码 U/… 或 KCL 增强码 KCLMP1-…；加入后自动启动游戏并连入。</div>
+              <div class="mp-row"><label>联机码</label><input class="input" id="mpCode" placeholder="U/XXXX-XXXX-XXXX-XXXX"></div>
+              <div class="mp-row"><label>游戏版本</label><input class="input" id="mpGuestVid" placeholder="留空 = 用码里的版本"></div>
+              <div class="mp-acts">
+                <button class="btn sm" data-mp="decode">解析联机码</button>
+                <button class="btn sm primary" data-mp="guest">加入房间（会启动游戏）</button>
+              </div>
+              <div class="hint" style="margin-top:8px" id="mpDecode">解析结果会显示在这里。</div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top:14px">
+            <div class="panel-head"><span>运行结果</span>
+              <div class="head-actions"><button class="btn xs ghost" data-mp="log">刷新日志</button></div>
+            </div>
+            <div id="mpResult" class="hint">还没有联机任务。</div>
+            <div class="mp-steps" id="mpSteps"></div>
+            <div class="mp-log" id="mpLog" style="margin-top:10px">点击「刷新日志」查看 [KCL-MP] 记录。</div>
+          </div>
+        </div>
+      </section>
+
       <!-- ================= 指南 ================= -->
       <section class="page" id="page-guide">
         <div class="guide-wrap">
@@ -2478,7 +2585,7 @@ body.booting .app { opacity: 0; }
 
   // ---------------- 导航 ----------------
   const PAGE_TITLES = { home: "主页", versions: "版本管理", resources: "资源中心",
-                        map: "存档地图", servers: "找服务器", accounts: "账户管理",
+                        map: "存档地图", servers: "找服务器", mp: "联机", accounts: "账户管理",
                         settings: "设置", guide: "使用指南", dev: "开发者" };
   function goto(page) {
     $$(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
@@ -2494,6 +2601,7 @@ body.booting .app { opacity: 0; }
     if (page === "versions") { loadInstalled(); loadOnline(false); }
     if (page === "resources") initResPage();
     if (page === "map") initMapPage();
+    if (page === "mp") { try { mpRefresh(); } catch (e) { console.error("[脆冰] 联机页刷新失败", e); } }
     if (page === "accounts") loadAccounts();
     if (page === "settings") loadSettings();
     // 「找服务器」暂时下线（论坛网站关闭）：不再初始化，页面只显示下线说明。
@@ -6652,6 +6760,235 @@ body.booting .app { opacity: 0; }
     setInterval(rotateTip, 12000);
   }
 
+  // ---------------- 联机页（陶瓦插件 /api/mp/*） ----------------
+  // 整段独立：接口不通时只影响这一页，绝不影响 bind() / boot()。
+  let mpBusy = false;
+  let mpShownJob = "";
+
+  function mpMsg(t) { const el = $("#mpMsg"); if (el) el.textContent = String(t || ""); }
+  function mpBar(p) {
+    const el = $("#mpBar");
+    if (el) el.style.width = Math.max(0, Math.min(100, Number(p) || 0)) + "%";
+  }
+  function mpPhaseText(x) {
+    const map = {
+      "waiting": "待机", "host-scanning": "扫描局域网端口", "host-starting": "正在开房",
+      "host-ok": "房间已就绪", "guest-connecting": "正在加入网络",
+      "guest-starting": "正在建立连接", "guest-ok": "连接已建立",
+      "exception": "异常", "download": "下载核心", "verify": "校验指纹",
+      "unpack": "解压核心", "done": "完成", "failed": "失败"
+    };
+    const s = String((x && (x.state || x.phase)) || x || "");
+    return map[s] || s || "状态更新";
+  }
+
+  function mpStatusRender(d) {
+    const el = $("#mpStatus");
+    if (!el) return;
+    const t = (d && d.terracotta) || {};
+    const c = t.core || {};
+    const rows = [
+      ["插件版本", "v" + ((d && d.version) || "?")],
+      ["联机通道", (d && d.channel) || "--"],
+      ["核心状态", c.installed ? ("已安装 " + (c.tag || c.version || "")) : "未安装（点下方按钮安装）"],
+      ["核心大小", c.exe_size ? (c.exe_size / 1024 / 1024).toFixed(1) + " MB" : "--"],
+      ["存放目录", c.dir || "--"],
+      ["当前组件", t.effective_exe || "--"],
+      ["运行状态", t.running_port ? ("已有陶瓦实例 · 端口 " + t.running_port) : "未运行（开房/加入时自动拉起）"],
+      ["可用线路", (c.mirrors || []).join(" / ") || "--"]
+    ];
+    el.innerHTML = rows.map((r) =>
+      '<span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span>').join("");
+  }
+
+  function mpCodeBlock(label, value) {
+    return '<div style="margin-top:9px"><div class="hint">' + esc(label) + '</div>' +
+      '<div class="mp-code">' + esc(value) + '</div>' +
+      '<button class="btn xs ghost" style="margin-top:5px" data-mp="copy" data-copy="' +
+      esc(value) + '">复制</button></div>';
+  }
+
+  function mpResultRender(r) {
+    const el = $("#mpResult");
+    if (!el || !r) return;
+    if (r.ok === false) {
+      el.innerHTML = '<span style="color:var(--err)">✗ ' + esc(r.msg || "任务失败") + '</span>' +
+        ((r.steps || []).length ? '<div class="hint">' + esc(r.steps.join(" → ")) + '</div>' : "");
+      return;
+    }
+    let h = '<div class="hint" style="color:var(--ok);font-weight:700">✓ 联机流程已完成</div>';
+    if (r.room_code) h += mpCodeBlock("陶瓦官方房间码（可发给 HMCL / PCL CE / FCL 朋友）", r.room_code);
+    if (r.code) h += mpCodeBlock("KCL 增强码（发给同样用 KCL 的朋友，可自动带版本与存档）", r.code);
+    if (r.world) h += '<div class="hint">存档：' + esc(r.world) + '　版本：' + esc(r.version || "--") + '</div>';
+    if (r.url) h += '<div class="hint">已连入：' + esc(r.url) + '　版本：' + esc(r.version || "--") + '</div>';
+    if (r.note) h += '<div class="hint">' + esc(r.note) + '</div>';
+    if ((r.steps || []).length) h += '<div class="hint">' + esc(r.steps.join(" → ")) + '</div>';
+    el.innerHTML = h;
+  }
+
+  function mpJobRender(j) {
+    if (!j || !j.kind) return;
+    mpBusy = j.state === "running";
+    const p = j.progress || {};
+    if (j.state === "running") {
+      mpMsg(j.message || p.message || "进行中…");
+      mpBar(p.percent || 0);
+    } else if (j.state === "done") {
+      mpBar(100);
+    } else if (j.state === "failed") {
+      mpBar(0);
+    }
+    const st = $("#mpSteps");
+    if (st) {
+      st.innerHTML = (j.events || []).slice(-18).map((e) => {
+        const ph = (e.info || {}).phase || (e.info || {}).state || "";
+        const cls = ph === "done" ? "done" : (ph === "failed" || ph === "exception") ? "failed" : "";
+        const txt = mpPhaseText(e.info || {});
+        return '<span class="mp-step ' + cls + '">' + esc(e.t || "") + " " + esc(txt) + '</span>';
+      }).join("");
+    }
+    const sig = String(j.started || "") + ":" + j.state;
+    if (j.state !== "running" && j.result && sig !== mpShownJob) {
+      mpShownJob = sig;
+      mpResultRender(j.result);
+      if (j.message) mpMsg(j.message);
+      mpRefresh();
+    }
+  }
+
+  async function mpRefresh() {
+    const [s, w, j] = await Promise.all([
+      api("/api/mp/status"), api("/api/mp/worlds"), api("/api/mp/job")
+    ]);
+    if (!s.ok) {
+      mpStatusRender(null);
+      mpMsg("联机插件未加载或接口不可用：" + (s.msg || ""));
+      return;
+    }
+    mpStatusRender(s.data || {});
+    const sel = $("#mpWorld");
+    if (sel && w.ok) {
+      const list = (w.data && w.data.list) || [];
+      const cur = sel.value;
+      sel.innerHTML = list.length
+        ? list.map((x) => '<option value="' + esc(x.dir || x.name || "") + '">' +
+            esc(x.name || x.dir || "存档") + '</option>').join("")
+        : '<option value="@dev">（没找到存档，用默认 @dev）</option>';
+      if (cur) sel.value = cur;
+    }
+    if (j.ok) mpJobRender(j.data || {});
+  }
+
+  async function mpCopy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("已复制联机码");
+    } catch (e) {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); toast("已复制联机码"); }
+      catch (_) { toast("复制失败，请手动选中上方文本", "err"); }
+      ta.remove();
+    }
+  }
+
+  function mpInit() {
+    const root = $("#page-mp");
+    if (!root) return;
+    root.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-mp]");
+      if (!b) return;
+      const act = b.dataset.mp;
+      try {
+        if (act === "copy") { await mpCopy(b.dataset.copy || ""); return; }
+        if (act === "refresh") { await mpRefresh(); toast("状态已刷新"); return; }
+        if (act === "log") {
+          const r = await api("/api/mp/log");
+          const box = $("#mpLog");
+          if (box) box.textContent = (r.ok && (r.data.lines || []).length)
+            ? r.data.lines.join("\n") : "暂无 [KCL-MP] 日志记录";
+          return;
+        }
+        if (act === "check") {
+          mpMsg("正在向官方查询最新版本…");
+          const r = await api("/api/mp/core/check");
+          if (!r.ok) { mpMsg("检查失败：" + r.msg); toast(r.msg, "err"); return; }
+          const d = r.data || {};
+          mpMsg("官方最新 " + (d.latest_tag || "?") + " · 当前 " + (d.current_tag || "未安装") +
+                (d.has_update ? " · 有更新，点「安装 / 重装核心」" : " · 已是最新") +
+                "（" + ((d.size || 0) / 1024 / 1024).toFixed(1) + " MB）");
+          return;
+        }
+        if (act === "install") {
+          const st = await api("/api/mp/status");
+          const core = ((st.data || {}).terracotta || {}).core || {};
+          let force = false;
+          if (core.installed) {
+            force = await uiConfirm({ title: "重装陶瓦核心", danger: true,
+              text: "已安装 " + (core.tag || "") + "。重装会重新下载约 8 MB，确定继续？" });
+            if (!force) return;
+          }
+          const r = await post("/api/mp/core/install", { force: force });
+          if (!r.ok) { toast(r.msg, "err"); mpMsg(r.msg); return; }
+          mpShownJob = ""; mpBar(0); mpMsg("正在安装陶瓦核心…");
+          await mpRefresh();
+          return;
+        }
+        if (act === "cancel") {
+          const r = await post("/api/mp/cancel", {});
+          if (!r.ok) toast(r.msg, "err"); else mpMsg("已请求取消…");
+          return;
+        }
+        if (act === "decode") {
+          const code = ($("#mpCode") || {}).value || "";
+          const r = await post("/api/mp/decode", { code: code });
+          const box = $("#mpDecode");
+          if (!r.ok) { if (box) box.textContent = "✗ " + r.msg; return; }
+          const d = r.data || {};
+          if (box) box.textContent = "✓ " + (d.kind === "room" ? "陶瓦官方房间码" : "KCL 增强码") +
+            " · 房间 " + (d.room || "--") +
+            (d.mc ? " · 版本 " + d.mc : "") + (d.world ? " · 存档 " + d.world : "") +
+            ((d.network || {}).network_name ? " · 网络 " + d.network.network_name : "");
+          return;
+        }
+        if (act === "host" || act === "guest") {
+          const isHost = act === "host";
+          const body = isHost
+            ? { world: ($("#mpWorld") || {}).value || "@dev",
+                vid: ($("#mpHostVid") || {}).value || "" }
+            : { code: ($("#mpCode") || {}).value || "",
+                vid: ($("#mpGuestVid") || {}).value || "" };
+          if (!isHost && !body.code.trim()) { toast("请先粘贴联机码", "err"); return; }
+          const sure = await uiConfirm({
+            title: isHost ? "创建联机房间" : "加入联机房间",
+            text: (isHost ? "会自动启动游戏并直接进入所选存档，随后调用陶瓦开房。"
+                          : "会调用陶瓦加入房间，并自动启动游戏连入。") +
+                  "\n游戏里仍可能需要在 Esc → 对局域网开放 手动点一次。确定继续？"
+          });
+          if (!sure) return;
+          const r = await post("/api/mp/" + act, body);
+          if (!r.ok) { toast(r.msg, "err"); mpMsg(r.msg); return; }
+          mpShownJob = "";
+          const res = $("#mpResult"); if (res) res.innerHTML = "任务进行中，请看下方状态机…";
+          mpBar(0); mpMsg(isHost ? "正在创建房间（可能要等打洞/扫描）…" : "正在加入房间…");
+          await mpRefresh();
+          return;
+        }
+      } catch (err) {
+        console.error("[脆冰] 联机页操作失败", err);
+        toast("联机页操作失败：" + err.message, "err");
+      }
+    });
+    // 只在需要时轮询，避免后台空转
+    setInterval(async () => {
+      if (state.page !== "mp" && !mpBusy) return;
+      try {
+        const r = await api("/api/mp/job");
+        if (r.ok) mpJobRender(r.data || {});
+      } catch (e) {}
+    }, 1000);
+  }
+
   // 扩展模块（语言 / 外观 / 指南 / 更新）单独兜底：
   // 这里出任何错都不能影响核心的 bind() 和 boot()，否则整个界面会白屏。
   try {
@@ -7187,6 +7524,7 @@ body.booting .app { opacity: 0; }
     try { renderPreview(); } catch (e) { console.error("[脆冰] renderPreview 失败", e); }
     try { boot(); } catch (e) { console.error("[脆冰] boot 失败", e); }
     try { switchTab("installed"); } catch (e) { console.error("[脆冰] switchTab 失败", e); }
+    try { mpInit(); } catch (e) { console.error("[脆冰] 联机页初始化失败", e); }
   });
 })();
 

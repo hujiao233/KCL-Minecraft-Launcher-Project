@@ -94,6 +94,25 @@ LAUNCHER_FILES = [
     "ui/assets/blocks/Grass.png", "ui/assets/blocks/Anvil.png",
     "ui/assets/blocks/NeoForge.png", "ui/assets/blocks/Fabric.png",
     "ui/assets/blocks/Quilt.png", "ui/assets/hujiao233.png",
+    # 联机插件（plugins/multiplayer）：可选，缺失不影响本体
+    "plugins/__init__.py",
+    "plugins/multiplayer/__init__.py",
+    "plugins/multiplayer/bridge.py",
+    "plugins/multiplayer/cli.py",
+    "plugins/multiplayer/code.py",
+    "plugins/multiplayer/core_manager.py",
+    "plugins/multiplayer/lan.py",
+    "plugins/multiplayer/logger.py",
+    "plugins/multiplayer/orchestrator.py",
+    "plugins/multiplayer/providers/__init__.py",
+    "plugins/multiplayer/providers/base.py",
+    "plugins/multiplayer/providers/local.py",
+    "plugins/multiplayer/providers/p2p.py",
+    "plugins/multiplayer/providers/registry.py",
+    "plugins/multiplayer/providers/tailscale.py",
+    "plugins/multiplayer/providers/zerotier.py",
+    "plugins/multiplayer/terracotta.py",
+    "plugins/multiplayer/world_select.py",
 ]
 
 # 需要逐个校验包完整性的内容目录
@@ -2433,3 +2452,13 @@ def api_memory_optimize():
     adv["jvmArgs"] = str(_vs.get("jvmArgs") if _vs.get("jvmArgs") is not None
                          else _cfg.get("jvmArgs") or "")
     return ok(adv)
+
+
+# ---------------------------------------------------------------- 可选插件
+# 联机插件（plugins/multiplayer）自带 Blueprint，插件不存在或导入失败时
+# 完全不影响启动器本体：这里只做一次挂载尝试，其余逻辑都在插件目录内。
+try:
+    from plugins.multiplayer import bridge as _mp_bridge
+    app.register_blueprint(_mp_bridge.bp)
+except Exception as _mp_e:  # noqa: BLE001
+    print("[KCL] 联机插件未加载（不影响本体）: %s" % _mp_e)
