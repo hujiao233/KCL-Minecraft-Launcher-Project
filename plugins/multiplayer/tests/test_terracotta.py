@@ -307,3 +307,151 @@ def test_ensure_running_reuses_existing(monkeypatch):
                         lambda self: {"version": "0.4.2"})
     client = tc.ensure_running()
     assert client.port == 21345 and client.owned is False
+
+
+def test_stop_active_only_owned(monkeypatch):
+    calls = []
+    c = tc.TerracottaClient(21345, owned=True)
+    c.shutdown = lambda: calls.append("shutdown")
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == ["shutdown"]
+    assert tc._ACTIVE_CLIENT is None
+
+
+def test_stop_active_rejects_foreign_instance(monkeypatch):
+    c = tc.TerracottaClient(21345, owned=False)
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is False and "其它程序" in msg
+
+
+def test_stop_active_when_nothing_running(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and "没有" in msg
+
+
+def test_active_client_is_owned(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    assert tc.active_client_is_owned() is False
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.active_client_is_owned() is True
+
+
+def test_stop_active_only_owned(monkeypatch):
+    calls = []
+    c = tc.TerracottaClient(21345, owned=True)
+    c.shutdown = lambda: calls.append("shutdown")
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == ["shutdown"]
+    assert tc._ACTIVE_CLIENT is None
+
+
+def test_stop_active_rejects_foreign_instance(monkeypatch):
+    c = tc.TerracottaClient(21345, owned=False)
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is False and "其它程序" in msg
+
+
+def test_stop_active_when_nothing_running(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and "没有" in msg
+
+
+def test_active_client_is_owned(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    assert tc.active_client_is_owned() is False
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.active_client_is_owned() is True
+
+
+# ---------- 停止键 / 复用实例可停止 ----------
+
+def test_has_stoppable_room_with_active_client(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.has_stoppable_room() is True
+
+
+def test_has_stoppable_room_via_plugin_lock(monkeypatch):
+    """界面重启过、内存没实例，但插件 tmp lock 指向可达实例 → 仍显示停止键。"""
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    monkeypatch.setattr(tc.TerracottaClient, "meta", lambda self: {}, raising=False)
+    assert tc.has_stoppable_room() is True
+
+
+def test_has_stoppable_room_ignores_system_lock(monkeypatch):
+    """系统全局 lock（别人开的）不算可停止，绝不显示停止键去误杀。"""
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: None, raising=False)
+    assert tc.has_stoppable_room() is False
+
+
+def test_has_stoppable_room_lock_dead(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    def boom(self):
+        raise tc.TerracottaError("连不上")
+    monkeypatch.setattr(tc.TerracottaClient, "meta", boom, raising=False)
+    assert tc.has_stoppable_room() is False
+
+
+def test_stop_active_via_plugin_lock(monkeypatch):
+    """复用/残留实例：内存没登记，靠插件 tmp lock 也能停掉。"""
+    calls = []
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    monkeypatch.setattr(tc.TerracottaClient, "shutdown",
+                        lambda self: calls.append(self.port), raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == [21345]
+
+
+# ---------- 停止键 / 复用实例可停止 ----------
+
+def test_has_stoppable_room_with_active_client(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.has_stoppable_room() is True
+
+
+def test_has_stoppable_room_via_plugin_lock(monkeypatch):
+    """界面重启过、内存没实例，但插件 tmp lock 指向可达实例 → 仍显示停止键。"""
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    monkeypatch.setattr(tc.TerracottaClient, "meta", lambda self: {}, raising=False)
+    assert tc.has_stoppable_room() is True
+
+
+def test_has_stoppable_room_ignores_system_lock(monkeypatch):
+    """系统全局 lock（别人开的）不算可停止，绝不显示停止键去误杀。"""
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: None, raising=False)
+    assert tc.has_stoppable_room() is False
+
+
+def test_has_stoppable_room_lock_dead(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    def boom(self):
+        raise tc.TerracottaError("连不上")
+    monkeypatch.setattr(tc.TerracottaClient, "meta", boom, raising=False)
+    assert tc.has_stoppable_room() is False
+
+
+def test_stop_active_via_plugin_lock(monkeypatch):
+    """复用/残留实例：内存没登记，靠插件 tmp lock 也能停掉。"""
+    calls = []
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    monkeypatch.setattr(tc, "read_lock_port", lambda base=None: 21345, raising=False)
+    monkeypatch.setattr(tc.TerracottaClient, "shutdown",
+                        lambda self: calls.append(self.port), raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == [21345]

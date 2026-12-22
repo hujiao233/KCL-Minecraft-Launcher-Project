@@ -33,6 +33,10 @@ POLL_INTERVAL = 0.5
 PORT_WAIT_TIMEOUT = 12   # 官方 --hmcl 主进程最长等 8 秒, 这里留余量
 ROOM_WAIT_TIMEOUT = 180  # 打洞 / 扫描 MC 端口可能较慢
 
+# 本插件自己拉起的实例登记在这里，供界面「结束房间」主动停止。
+# 只登记 owned=True 的实例，绝不碰 HMCL / PCL CE 等别人开的陶瓦。
+_ACTIVE_CLIENT = None
+
 HOST_OK = "host-ok"
 GUEST_OK = "guest-ok"
 EXCEPTION = "exception"
@@ -204,7 +208,11 @@ class TerracottaClient:
         return str(data.get("url") or "127.0.0.1")
 
     def shutdown(self):
-        """优雅退出官方组件; 只对本插件拉起的实例生效, 不误杀别人开的。"""
+        """优雅退出官方组件; 只对本插件拉起的实例生效, 不误杀别人开的。
+
+        先请求官方 /panic?peaceful=true；若进程仍没退出，再 terminate 兜底，
+        保证界面「结束房间」真的能关掉进程。
+        """
         if not self.owned:
             log("陶瓦由其它程序启动, 不主动关闭")
             return
@@ -213,6 +221,15 @@ class TerracottaClient:
             log("已请求陶瓦优雅退出")
         except TerracottaError as e:
             log("关闭陶瓦失败(可能已退出): %s" % e)
+        # /panic 是异步的，给一点时间；没退就强制结束本插件拉起的子进程。
+        proc = getattr(self, "process", None)
+        if proc is not None:
+            try:
+                proc.wait(timeout=2)
+            except Exception:  # noqa: BLE001
+                _safe_kill(proc)
+                log("陶瓦未响应优雅退出，已强制结束进程 pid=%s" % getattr(proc, "pid", "?"))
+        _forget_active(self)
 
 
 EXCEPTION_MESSAGES = {
@@ -271,6 +288,70 @@ def _safe_kill(proc):
         pass
 
 
+def _remember_active(client):
+    """登记本插件拉起的实例，供界面主动停止。"""
+    global _ACTIVE_CLIENT
+    if client is not None and getattr(client, "owned", False):
+        _ACTIVE_CLIENT = client
+        log("登记可停止的陶瓦实例 port=%s" % client.port)
+
+
+def _forget_active(client):
+    """实例退出时清掉登记，避免界面停止的是一个已死实例。"""
+    global _ACTIVE_CLIENT
+    if _ACTIVE_CLIENT is client:
+        _ACTIVE_CLIENT = None
+
+
+def active_client_is_owned():
+    """是否有本插件拉起、可由界面结束的陶瓦实例。"""
+    return _ACTIVE_CLIENT is not None and getattr(_ACTIVE_CLIENT, "owned", False)
+
+
+def has_stoppable_room():
+    """是否有 KCL 自己开的、当前可结束的房间进程。
+
+    内存里本插件拉起的实例，或插件 TEMP 目录 lock 指向且还能 /meta 的实例都算。
+    系统全局 lock（HMCL / PCL CE 等别人开的）不算，绝不把它显示成可停止。
+    """
+    if _ACTIVE_CLIENT is not None:
+        return True
+    port = read_lock_port(plugin_tmp())
+    if not port:
+        return False
+    try:
+        TerracottaClient(port).meta()
+        return True
+    except TerracottaError:
+        return False
+
+
+def stop_active():
+    """供界面「结束房间」调用：停掉 KCL 自己拉起的陶瓦进程。
+
+    内存里本插件拉起的实例优先；界面重启过、或复用了上次残留实例时，
+    退而用插件 TEMP 目录的 lock 找到进程。系统全局 lock（HMCL / PCL CE
+    等别人开的）绝不动。返回 (ok, msg)。
+    """
+    global _ACTIVE_CLIENT
+    client = _ACTIVE_CLIENT
+    from_plugin_lock = False
+    if client is None:
+        port = read_lock_port(plugin_tmp())
+        if not port:
+            return True, "当前没有正在运行的联机房间进程"
+        client = TerracottaClient(port, owned=True)
+        from_plugin_lock = True
+    if not from_plugin_lock and not getattr(client, "owned", False):
+        return False, "当前房间由其它程序启动，不能在 KCL 里结束"
+    port = client.port
+    client.shutdown()
+    if _ACTIVE_CLIENT is client:
+        _ACTIVE_CLIENT = None
+    log("界面已结束联机房间进程 port=%s" % port)
+    return True, "已结束联机房间进程"
+
+
 def _launch(exe, timeout):
     """逐个尝试官方集成模式, 任一成功即返回 client; 全失败汇总中文原因。"""
     errors = []
@@ -298,6 +379,7 @@ def _launch(exe, timeout):
             continue
         log("陶瓦已就绪 port=%d version=%s mode=%s"
             % (port, info.get("version", "?"), mode))
+        _remember_active(client)
         return client
     raise TerracottaError("陶瓦官方核心启动失败: %s"
                           % "；".join(errors or ["无可用启动模式"]))

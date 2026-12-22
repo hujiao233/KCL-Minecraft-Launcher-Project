@@ -237,6 +237,22 @@ def mp_cancel():
     return _ok({"cancel": True})
 
 
+@bp.post("/stop")
+def mp_stop():
+    """结束本插件自己拉起的陶瓦核心进程（房主 / 客人都适用）。
+
+    只关 KCL 拉起的实例，不误杀 HMCL / PCL CE 等别人开的房间。
+    """
+    try:
+        ok, msg = tc.stop_active()
+    except Exception as e:  # noqa: BLE001
+        return _err("结束房间进程失败：%s" % e, 500)
+    if not ok:
+        return _err(msg)
+    log("界面请求结束联机房间进程: %s" % msg)
+    return _ok({"stopped": True, "message": msg})
+
+
 @bp.post("/host")
 def mp_host():
     body = request.get_json(force=True, silent=True) or {}

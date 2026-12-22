@@ -1258,9 +1258,23 @@ def fetch_update(force: bool = False) -> Dict[str, Any]:
             if not isinstance(files, dict):
                 files = {}
             force = bool(data.get("force"))
+            # 条件强制：清单可用 forceIfCurrent 指定「仅当前版本命中这些版本时才强制」。
+            # 例：1.3.3a 只对当前是 1.3.3 的启动器强制，1.3.2a 及更早不强制、可不更新。
+            # 没有该字段时保持旧行为（纯 force 全局强制），兼容老更新清单。
+            force_if = data.get("forceIfCurrent")
+            conditional = force_if is not None
+            if conditional:
+                if isinstance(force_if, str):
+                    force_if = [force_if]
+                if isinstance(force_if, (list, tuple)):
+                    force = str(core.APP_VERSION) in [str(x) for x in force_if]
             newer = _vkey(latest) > _vkey(core.APP_VERSION)
-            # 强制补丁只在版本确实更新时触发；已是该版本的用户不被反复强制。
-            has_update = newer if force else (newer or bool(files))
+            if conditional and not newer:
+                # 条件清单：当前版本已 >= 目标版本，别因为 files 非空反复提示更新。
+                has_update = False
+            else:
+                # 强制补丁只在版本确实更新时触发；已是该版本的用户不被反复强制。
+                has_update = newer if force else (newer or bool(files))
 
             result.update({
                 "checked": True,
@@ -1293,6 +1307,16 @@ def api_update_check():
 
 # 更新日志（新版本发版时往列表头部追加一条）
 CHANGELOG: List[Dict[str, Any]] = [
+    {
+        "version": "1.3.3a",
+        "date": "2026-12-22",
+        "title": "联机开房修复（紧急补丁）",
+        "items": [
+            "修复选存档开房却启动英文原版 1.21.4 的问题：版本优先按存档所属目录 / 当前选中版本识别，不再误取已安装列表第一个",
+            "联机页新增「结束房间进程」按钮，可手动关闭 KCL 拉起的陶瓦房间进程（不影响别人开的房间）",
+            "本次仅对当前版本为 1.3.3 的启动器强制更新；更早版本不强制、可不更新",
+        ],
+    },
     {
         "version": "1.3.3",
         "date": "2026-12-20",
