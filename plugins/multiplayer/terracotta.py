@@ -308,20 +308,46 @@ def active_client_is_owned():
     return _ACTIVE_CLIENT is not None and getattr(_ACTIVE_CLIENT, "owned", False)
 
 
-def stop_active():
-    """供界面「结束房间」调用：停掉本插件自己拉起的陶瓦进程。
+def has_stoppable_room():
+    """是否有 KCL 自己开的、当前可结束的房间进程。
 
-    返回 (ok, msg)。只动 owned 实例；复用别人开的实例时明确告知不能关。
+    内存里本插件拉起的实例，或插件 TEMP 目录 lock 指向且还能 /meta 的实例都算。
+    系统全局 lock（HMCL / PCL CE 等别人开的）不算，绝不把它显示成可停止。
+    """
+    if _ACTIVE_CLIENT is not None:
+        return True
+    port = read_lock_port(plugin_tmp())
+    if not port:
+        return False
+    try:
+        TerracottaClient(port).meta()
+        return True
+    except TerracottaError:
+        return False
+
+
+def stop_active():
+    """供界面「结束房间」调用：停掉 KCL 自己拉起的陶瓦进程。
+
+    内存里本插件拉起的实例优先；界面重启过、或复用了上次残留实例时，
+    退而用插件 TEMP 目录的 lock 找到进程。系统全局 lock（HMCL / PCL CE
+    等别人开的）绝不动。返回 (ok, msg)。
     """
     global _ACTIVE_CLIENT
     client = _ACTIVE_CLIENT
+    from_plugin_lock = False
     if client is None:
-        return True, "没有正在运行的联机房间进程"
-    if not getattr(client, "owned", False):
+        port = read_lock_port(plugin_tmp())
+        if not port:
+            return True, "当前没有正在运行的联机房间进程"
+        client = TerracottaClient(port, owned=True)
+        from_plugin_lock = True
+    if not from_plugin_lock and not getattr(client, "owned", False):
         return False, "当前房间由其它程序启动，不能在 KCL 里结束"
     port = client.port
     client.shutdown()
-    _ACTIVE_CLIENT = None
+    if _ACTIVE_CLIENT is client:
+        _ACTIVE_CLIENT = None
     log("界面已结束联机房间进程 port=%s" % port)
     return True, "已结束联机房间进程"
 

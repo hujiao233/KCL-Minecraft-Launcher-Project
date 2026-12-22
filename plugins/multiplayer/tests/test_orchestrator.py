@@ -309,3 +309,31 @@ def test_resolve_version_falls_back_to_selected_not_installed_first(monkeypatch)
     monkeypatch.setitem(sys.modules, "version", vmod)
     got = o.resolve_version({"dir": "D:/mc/saves/world", "version": ""}, None)
     assert got == "机械动力航空学整合包", got
+
+
+def test_resolve_version_returns_empty_not_installed_first(monkeypatch):
+    """认不出版本时返回空，绝不退回 installed[0] 瞎猜（测试版/英文原版）。"""
+    import sys
+    import types
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": "D:/mc/saves/world", "version": ""}, None)
+    assert got == "", got
+
+
+def test_resolve_version_returns_empty_not_installed_first(monkeypatch):
+    """认不出版本时返回空，绝不退回 installed[0] 瞎猜（测试版/英文原版）。"""
+    import sys
+    import types
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": "D:/mc/saves/world", "version": ""}, None)
+    assert got == "", got

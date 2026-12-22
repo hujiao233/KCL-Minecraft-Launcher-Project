@@ -89,13 +89,10 @@ def resolve_version(world, vid=None):
     except Exception as e:  # noqa: BLE001
         log("读取当前选中版本失败: %s" % e)
 
-    try:
-        import version as version_mod
-        installed = version_mod.list_installed() or []
-        if installed:
-            return str(installed[0].get("id") or "")
-    except Exception as e:  # noqa: BLE001
-        log("读取已安装版本失败: %s" % e)
+    # 绝不取 installed[0] 兜底：list_installed() 按目录名排序，第一个可能是
+    # 英文原版 / 测试版，开错版本（没字体包、进错存档）。认不出就返回空，
+    # 让上层明确提示用 --vid 指定，而不是瞎猜一个。
+    log("无法确定存档版本（存档记录为空、目录与选中版本都认不出）")
     return ""
 
 
@@ -190,7 +187,7 @@ def terracotta_status():
         "effective_exe": path or core["exe"],
         "running_port": tc.read_lock_port(tc.plugin_tmp())
                         or tc.read_lock_port(),
-        "can_stop": tc.active_client_is_owned(),
+        "can_stop": tc.has_stoppable_room(),
     }
 
 

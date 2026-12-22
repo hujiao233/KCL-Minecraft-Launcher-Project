@@ -1954,7 +1954,7 @@ body.booting .app { opacity: 0; }
                 <button class="btn sm primary" data-mp="install">安装 / 重装核心</button>
                 <button class="btn sm" data-mp="check">检查官方更新</button>
                 <button class="btn sm" data-mp="cancel">取消安装</button>
-                <button class="btn sm danger" data-mp="stop" id="mpStop" hidden>结束房间进程</button>
+                <button class="btn sm danger" data-mp="stop" id="mpStop">结束房间进程</button>
               </div>
             <div class="mp-bar"><i id="mpBar"></i></div>
             <div class="mp-msg" id="mpMsg">首次使用需联网下载约 8 MB，装好后离线可用。</div>
@@ -7013,7 +7013,8 @@ body.booting .app { opacity: 0; }
     el.innerHTML = rows.map((r) =>
       '<span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span>').join("");
     const stopBtn = $("#mpStop");
-    if (stopBtn) stopBtn.hidden = !t.can_stop;
+    if (stopBtn) stopBtn.title = t.can_stop
+      ? "结束当前 KCL 房间进程" : "当前没有正在运行的房间进程（点击可再次确认）";
   }
 
   function mpCodeBlock(label, value) {
