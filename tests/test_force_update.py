@@ -30,7 +30,7 @@ def test_vkey_plain_versions_still_ordered():
 
 
 def test_app_version_matches_release():
-    assert core.APP_VERSION == "1.3.3"
+    assert core.APP_VERSION == "1.3.3a"
 
 
 # ---------- 强制更新 ----------
@@ -130,3 +130,85 @@ def test_force_triggered_for_older_version(monkeypatch):
                                "files": {"server.py": "http://x/s"}})
     assert out["force"] is True
     assert out["hasUpdate"] is True
+
+
+# ---------- 条件强制：forceIfCurrent 只对指定当前版本强制 ----------
+
+def test_conditional_force_for_target_current_version(monkeypatch):
+    """当前 1.3.3 + 清单 1.3.3a/forceIfCurrent=[1.3.3] → 强制。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True
+    assert out["hasUpdate"] is True
+
+
+def test_conditional_force_not_for_older_version(monkeypatch):
+    """当前 1.3.2a + 同清单 → 有更新但不强制（可不更新）。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.2a")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is False
+    assert out["hasUpdate"] is True
+
+
+def test_conditional_force_no_repeat_when_current(monkeypatch):
+    """当前已是 1.3.3a → 不强制也不误报有更新。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3a")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is False
+    assert out["hasUpdate"] is False
+
+
+def test_conditional_force_accepts_single_string(monkeypatch):
+    """forceIfCurrent 也支持单个字符串。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": "1.3.3",
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True
+
+
+# ---------- 条件强制：forceIfCurrent 只对指定当前版本强制 ----------
+
+def test_conditional_force_for_target_current_version(monkeypatch):
+    """当前 1.3.3 + 清单 1.3.3a/forceIfCurrent=[1.3.3] → 强制。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True
+    assert out["hasUpdate"] is True
+
+
+def test_conditional_force_not_for_older_version(monkeypatch):
+    """当前 1.3.2a + 同清单 → 有更新但不强制（可不更新）。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.2a")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is False
+    assert out["hasUpdate"] is True
+
+
+def test_conditional_force_no_repeat_when_current(monkeypatch):
+    """当前已是 1.3.3a → 不强制也不误报有更新。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3a")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": ["1.3.3"],
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is False
+    assert out["hasUpdate"] is False
+
+
+def test_conditional_force_accepts_single_string(monkeypatch):
+    """forceIfCurrent 也支持单个字符串。"""
+    monkeypatch.setattr(core, "APP_VERSION", "1.3.3")
+    out = _fetch(monkeypatch, {"version": "1.3.3a", "force": False,
+                               "forceIfCurrent": "1.3.3",
+                               "files": {"server.py": "http://x/s"}})
+    assert out["force"] is True

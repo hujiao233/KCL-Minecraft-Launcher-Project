@@ -45,13 +45,50 @@ def _redact(argv):
 
 
 def resolve_version(world, vid=None):
-    """优先显式 vid，其次存档自带版本，最后取已安装列表第一个。"""
+    """推断开房该用哪个已安装版本。
+
+    优先级：显式 vid → 存档自带版本 → 存档目录所属版本 → 用户当前选中版本
+    → 已安装列表第一个。绝不能在存档版本为空时就取 installed[0]，因为
+    list_installed() 按目录名排序，"1.21.4" 会排在中文整合包前面，导致
+    明明选的是 26.3 / 整合包存档，却启动了英文原版 1.21.4（无字体包）。
+    """
     if vid:
         return str(vid)
-    v = (world or {}).get("version")
+    world = world or {}
+    v = world.get("version")
     if v:
         return str(v)
+
     world_select.ensure_root_on_path()
+    # 存档放在 <versions>/<某版本>/saves/<存档> 下时，往上找哪一级目录里
+    # 有同名的 <目录>.json，那一级就是它所属的版本目录。这比 installed[0]
+    # 可靠：整合包存档都在自己的版本目录里。
+    d = str(world.get("dir") or "")
+    if d:
+        try:
+            cur = os.path.normpath(os.path.abspath(d))
+            for _ in range(4):  # 最多往上找 4 级，避免跑偏到磁盘根
+                cur = os.path.dirname(cur)
+                if not cur or cur == os.path.dirname(cur):
+                    break
+                name = os.path.basename(cur)
+                if name and os.path.isfile(os.path.join(cur, name + ".json")):
+                    log("从存档目录推断版本: %s" % name)
+                    return name
+        except Exception as e:  # noqa: BLE001
+            log("从存档目录推断版本失败: %s" % e)
+
+    # 存档版本读不到时，用启动器里用户当前选中的版本，而不是列表第一个。
+    try:
+        import core
+        cfg = core.load()
+        last = str((cfg.get("lastVersion") or "")).strip()
+        if last:
+            log("存档未记录版本，沿用当前选中版本: %s" % last)
+            return last
+    except Exception as e:  # noqa: BLE001
+        log("读取当前选中版本失败: %s" % e)
+
     try:
         import version as version_mod
         installed = version_mod.list_installed() or []
@@ -153,6 +190,7 @@ def terracotta_status():
         "effective_exe": path or core["exe"],
         "running_port": tc.read_lock_port(tc.plugin_tmp())
                         or tc.read_lock_port(),
+        "can_stop": tc.active_client_is_owned(),
     }
 
 

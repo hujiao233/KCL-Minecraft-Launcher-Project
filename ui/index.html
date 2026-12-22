@@ -1950,11 +1950,12 @@ body.booting .app { opacity: 0; }
             <div class="mp-kv" id="mpStatus">
               <span class="k">读取中</span><span class="v">…</span>
             </div>
-            <div class="mp-acts">
-              <button class="btn sm primary" data-mp="install">安装 / 重装核心</button>
-              <button class="btn sm" data-mp="check">检查官方更新</button>
-              <button class="btn sm" data-mp="cancel">取消安装</button>
-            </div>
+              <div class="mp-acts">
+                <button class="btn sm primary" data-mp="install">安装 / 重装核心</button>
+                <button class="btn sm" data-mp="check">检查官方更新</button>
+                <button class="btn sm" data-mp="cancel">取消安装</button>
+                <button class="btn sm danger" data-mp="stop" id="mpStop" hidden>结束房间进程</button>
+              </div>
             <div class="mp-bar"><i id="mpBar"></i></div>
             <div class="mp-msg" id="mpMsg">首次使用需联网下载约 8 MB，装好后离线可用。</div>
           </div>
@@ -7004,11 +7005,15 @@ body.booting .app { opacity: 0; }
       ["核心大小", c.exe_size ? (c.exe_size / 1024 / 1024).toFixed(1) + " MB" : "--"],
       ["存放目录", c.dir || "--"],
       ["当前组件", t.effective_exe || "--"],
-      ["运行状态", t.running_port ? ("已有陶瓦实例 · 端口 " + t.running_port) : "未运行（开房/加入时自动拉起）"],
+      ["运行状态", t.can_stop
+        ? ("房间进程中 · 端口 " + (t.running_port || "?") + "（可用上方「结束房间进程」关闭）")
+        : (t.running_port ? ("已有陶瓦实例 · 端口 " + t.running_port) : "未运行（开房/加入时自动拉起）")],
       ["可用线路", (c.mirrors || []).join(" / ") || "--"]
     ];
     el.innerHTML = rows.map((r) =>
       '<span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span>').join("");
+    const stopBtn = $("#mpStop");
+    if (stopBtn) stopBtn.hidden = !t.can_stop;
   }
 
   function mpCodeBlock(label, value) {
@@ -7147,6 +7152,17 @@ body.booting .app { opacity: 0; }
         if (act === "cancel") {
           const r = await post("/api/mp/cancel", {});
           if (!r.ok) toast(r.msg, "err"); else mpMsg("已请求取消…");
+          return;
+        }
+        if (act === "stop") {
+          const sure = await uiConfirm({ title: "结束房间进程", danger: true,
+            text: "会关闭由 KCL 拉起的陶瓦房间进程，房间里的朋友将断连。确定继续？" });
+          if (!sure) return;
+          const r = await post("/api/mp/stop", {});
+          if (!r.ok) { toast(r.msg, "err"); mpMsg(r.msg); return; }
+          toast("已结束房间进程", "ok");
+          mpMsg(r.data && r.data.message ? r.data.message : "已结束房间进程");
+          await mpRefresh();
           return;
         }
         if (act === "decode") {

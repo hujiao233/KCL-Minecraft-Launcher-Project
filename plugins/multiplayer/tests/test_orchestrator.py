@@ -227,3 +227,85 @@ def test_cli_decode_rejects_garbage(capsys):
     cli.main(["decode", "not-a-code"])
     data = json.loads(capsys.readouterr().out)
     assert data["ok"] is False and "无法识别" in data["msg"]
+
+
+def test_resolve_version_prefers_explicit_and_world(monkeypatch):
+    assert o.resolve_version({"version": "26.3"}, None) == "26.3"
+    assert o.resolve_version({"version": "26.3"}, "1.21.4") == "1.21.4"
+
+
+def test_resolve_version_from_pack_dir_not_installed_first(tmp_path, monkeypatch):
+    """存档在 <版本>/saves/<存档> 下时按目录归属推断，绝不退回 installed[0]。"""
+    import sys
+    import types
+    vdir = tmp_path / "versions"
+    pack = vdir / "红石"
+    worlddir = pack / "saves" / "我的世界"
+    worlddir.mkdir(parents=True)
+    (pack / "红石.json").write_text("{}", encoding="utf-8")
+    (vdir / "1.21.4").mkdir()
+    (vdir / "1.21.4" / "1.21.4.json").write_text("{}", encoding="utf-8")
+    # installed[0] 会按目录名排序取 1.21.4；我们期望的是存档目录的「红石」
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {"lastVersion": "红石"}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": str(worlddir), "version": ""}, None)
+    assert got == "红石", got
+
+
+def test_resolve_version_falls_back_to_selected_not_installed_first(monkeypatch):
+    """存档版本和目录都认不出时，沿用户当前选中版本，不用 installed[0]。"""
+    import sys
+    import types
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {"lastVersion": "机械动力航空学整合包"}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": "D:/mc/saves/world", "version": ""}, None)
+    assert got == "机械动力航空学整合包", got
+
+
+def test_resolve_version_prefers_explicit_and_world(monkeypatch):
+    assert o.resolve_version({"version": "26.3"}, None) == "26.3"
+    assert o.resolve_version({"version": "26.3"}, "1.21.4") == "1.21.4"
+
+
+def test_resolve_version_from_pack_dir_not_installed_first(tmp_path, monkeypatch):
+    """存档在 <版本>/saves/<存档> 下时按目录归属推断，绝不退回 installed[0]。"""
+    import sys
+    import types
+    vdir = tmp_path / "versions"
+    pack = vdir / "红石"
+    worlddir = pack / "saves" / "我的世界"
+    worlddir.mkdir(parents=True)
+    (pack / "红石.json").write_text("{}", encoding="utf-8")
+    (vdir / "1.21.4").mkdir()
+    (vdir / "1.21.4" / "1.21.4.json").write_text("{}", encoding="utf-8")
+    # installed[0] 会按目录名排序取 1.21.4；我们期望的是存档目录的「红石」
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {"lastVersion": "红石"}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": str(worlddir), "version": ""}, None)
+    assert got == "红石", got
+
+
+def test_resolve_version_falls_back_to_selected_not_installed_first(monkeypatch):
+    """存档版本和目录都认不出时，沿用户当前选中版本，不用 installed[0]。"""
+    import sys
+    import types
+    fake_core = types.ModuleType("core")
+    fake_core.load = lambda: {"lastVersion": "机械动力航空学整合包"}
+    monkeypatch.setitem(sys.modules, "core", fake_core)
+    vmod = types.ModuleType("version")
+    vmod.list_installed = lambda: [{"id": "1.21.4"}]
+    monkeypatch.setitem(sys.modules, "version", vmod)
+    got = o.resolve_version({"dir": "D:/mc/saves/world", "version": ""}, None)
+    assert got == "机械动力航空学整合包", got

@@ -307,3 +307,65 @@ def test_ensure_running_reuses_existing(monkeypatch):
                         lambda self: {"version": "0.4.2"})
     client = tc.ensure_running()
     assert client.port == 21345 and client.owned is False
+
+
+def test_stop_active_only_owned(monkeypatch):
+    calls = []
+    c = tc.TerracottaClient(21345, owned=True)
+    c.shutdown = lambda: calls.append("shutdown")
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == ["shutdown"]
+    assert tc._ACTIVE_CLIENT is None
+
+
+def test_stop_active_rejects_foreign_instance(monkeypatch):
+    c = tc.TerracottaClient(21345, owned=False)
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is False and "其它程序" in msg
+
+
+def test_stop_active_when_nothing_running(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and "没有" in msg
+
+
+def test_active_client_is_owned(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    assert tc.active_client_is_owned() is False
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.active_client_is_owned() is True
+
+
+def test_stop_active_only_owned(monkeypatch):
+    calls = []
+    c = tc.TerracottaClient(21345, owned=True)
+    c.shutdown = lambda: calls.append("shutdown")
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and calls == ["shutdown"]
+    assert tc._ACTIVE_CLIENT is None
+
+
+def test_stop_active_rejects_foreign_instance(monkeypatch):
+    c = tc.TerracottaClient(21345, owned=False)
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", c, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is False and "其它程序" in msg
+
+
+def test_stop_active_when_nothing_running(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    ok, msg = tc.stop_active()
+    assert ok is True and "没有" in msg
+
+
+def test_active_client_is_owned(monkeypatch):
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT", None, raising=False)
+    assert tc.active_client_is_owned() is False
+    monkeypatch.setattr(tc, "_ACTIVE_CLIENT",
+                        tc.TerracottaClient(21345, owned=True), raising=False)
+    assert tc.active_client_is_owned() is True
